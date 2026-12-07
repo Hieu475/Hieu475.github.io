@@ -132,5 +132,6 @@
 <p>vLLM's compile cache is keyed by the quantisation <em>name</em>, not by environment variables. My first rotation switch was an environment variable; the second run reused the first run's compiled graph, and the perplexity came out at 10^7. The fix is that a setting that changes the traced graph is a different quantisation name (<code>quantforge_w4a8_plain</code>, <code>quantforge_w4a8_g64</code>). And a custom op's fake implementation must return the strides of the real output: <code>empty_like</code> of a non-contiguous input does not, and the result is silently wrong under <code>torch.compile</code>.</p></article>
 </main>
 <footer><div class="wrap">QuantForge is open source under the Apache License 2.0 with LLVM Exceptions. Measurements: one RTX 4050 Laptop GPU (sm_89, 6 GB).</div></footer>
+<script src="../assets/view.js"></script>
 </body>
 </html>

@@ -132,5 +132,6 @@
 <p>Cache biên dịch của vLLM được khóa theo <em>tên</em> phương thức lượng tử hóa, không theo biến môi trường. Công tắc quay đầu tiên của tôi là một biến môi trường; lần chạy thứ hai dùng lại đồ thị đã biên dịch của lần đầu, và perplexity ra 10^7. Cách sửa là một thiết lập làm đổi đồ thị được trace phải là một tên lượng tử hóa khác (<code>quantforge_w4a8_plain</code>, <code>quantforge_w4a8_g64</code>). Và hàm giả (fake) của một custom op phải trả về stride của kết quả thật: <code>empty_like</code> của đầu vào không liên tục thì không, và kết quả sai một cách im lặng dưới <code>torch.compile</code>.</p></article>
 </main>
 <footer><div class="wrap">QuantForge là mã nguồn mở theo Apache License 2.0 với LLVM Exceptions. Mọi số đo: một GPU RTX 4050 Laptop (sm_89, 6 GB).</div></footer>
+<script src="../../assets/view.js"></script>
 </body>
 </html>
