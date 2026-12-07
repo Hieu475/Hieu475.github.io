@@ -15,21 +15,403 @@
 <main class="wrap">
 <div class="docs"><nav class="side"><details><summary>Documentation</summary><ul><li><a href="getting-started.html">Getting started</a></li><li><a href="quantisation.html">Quantisation formats</a></li><li><a href="pipeline.html">Compiler pipeline</a></li><li><a href="kernels.html">Kernels and measurements</a></li><li><a href="int8-w4a8.html">INT8 and W4A8 GEMM</a></li><li><a href="runtime.html">Runtime and PyTorch op</a></li><li><a href="vllm.html">vLLM plugin</a></li><li class=cur><a href="results.html">Results</a></li><li><a href="limitations.html">Limitations and layout</a></li><li><a href="changelog.html">Changelog</a></li></ul></details><script>if(innerWidth>800)document.querySelector(".side details").open=true</script></nav><article class="post"><h1>Results</h1><p class="lede">The measured numbers: GPU, date and method are in each table.</p><p class="meta">From <a href="https://github.com/Hieu475/QuantForge/blob/main/README.md">README.md</a></p><details class="toc"><summary>Contents</summary><div class="toc">
 <ul>
-<li><a href="#performance-snapshot">Performance snapshot</a><ul>
-<li><a href="#against-other-kernels-gemlite-bitsandbytes">Against other kernels (gemlite, bitsandbytes)</a></li>
-<li><a href="#end-to-end-against-vllm">End to end against vLLM</a></li>
-</ul>
-</li>
+<li><a href="#headline-results">Headline results</a></li>
+<li><a href="#rtx-3090-sm_86-82-sms">RTX 3090 (sm_86, 82 SMs)</a></li>
+<li><a href="#performance-snapshot">Performance snapshot</a></li>
 </ul>
 </div>
-</details><h2 id="performance-snapshot">Performance snapshot<a class="headerlink" href="#performance-snapshot" title="Permanent link">#</a></h2>
+</details><h2 id="headline-results">Headline results<a class="headerlink" href="#headline-results" title="Permanent link">#</a></h2>
+<blockquote>
+<p><strong>Update (2026-12-07).</strong> The <code>quantforge</code> (W4A16) decode figures in this section were measured before register-B decode, which is now on by default: see <a href="vllm.html#register-b-decode-int4-hand-written-kernels-since-2026-12-07">Register-B decode</a>.</p>
+</blockquote>
+<p>Decode throughput in vLLM against its Marlin kernel on the same GPU, same model, tokens/s summed over the concurrent requests (RTX 4050 laptop, 6 GB; Qwen2.5-1.5B; two
+interleaved runs; details, other models and every negative result in the sections below and in <a href="changelog.html">CHANGELOG.md</a>):</p>
+<table>
+<thead>
+<tr>
+<th>concurrent requests</th>
+<th style="text-align: right;">1</th>
+<th style="text-align: right;">16</th>
+<th style="text-align: right;">32</th>
+<th style="text-align: right;">64</th>
+<th style="text-align: right;">128</th>
+<th style="text-align: right;">192</th>
+<th style="text-align: right;">256</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>quantforge</code> (W4A16, GPTQ checkpoint) / Marlin</td>
+<td style="text-align: right;">0.94</td>
+<td style="text-align: right;">0.94</td>
+<td style="text-align: right;">0.89</td>
+<td style="text-align: right;">0.84</td>
+<td style="text-align: right;">0.80</td>
+<td style="text-align: right;">0.86</td>
+<td style="text-align: right;">0.85</td>
+</tr>
+<tr>
+<td><code>quantforge_w4a8</code> (INT4 weights, INT8 activations, Hadamard-rotated) / Marlin</td>
+<td style="text-align: right;">0.92</td>
+<td style="text-align: right;">0.93</td>
+<td style="text-align: right;">0.97</td>
+<td style="text-align: right;">0.98</td>
+<td style="text-align: right;"><strong>1.01</strong></td>
+<td style="text-align: right;"><strong>1.11</strong></td>
+<td style="text-align: right;"><strong>1.16</strong></td>
+</tr>
+<tr>
+<td><code>quantforge_w4a8_plain</code> (the same without the rotation) / Marlin</td>
+<td style="text-align: right;">0.95</td>
+<td style="text-align: right;">0.96</td>
+<td style="text-align: right;">0.99</td>
+<td style="text-align: right;">0.99</td>
+<td style="text-align: right;"><strong>1.04</strong></td>
+<td style="text-align: right;"><strong>1.13</strong></td>
+<td style="text-align: right;"><strong>1.18</strong></td>
+</tr>
+</tbody>
+</table>
+<p>The W4A8 row is the dense-GEMM answer to "faster than Marlin": at the level of one layer (<code>benchmarks/ops/compare_marlin_ops.py</code>: the ops the plugin calls, CUDA-graph replay, cold weights, interleaved rounds)
+the W4A8 op against Marlin's GEMM is</p>
+<table>
+<thead>
+<tr>
+<th>rows</th>
+<th style="text-align: right;">1</th>
+<th style="text-align: right;">16</th>
+<th style="text-align: right;">32</th>
+<th style="text-align: right;">64</th>
+<th style="text-align: right;">96</th>
+<th style="text-align: right;">128</th>
+<th style="text-align: right;">192</th>
+<th style="text-align: right;">256</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4096 x 4096</td>
+<td style="text-align: right;">0.87</td>
+<td style="text-align: right;">0.89</td>
+<td style="text-align: right;">0.97</td>
+<td style="text-align: right;">0.97</td>
+<td style="text-align: right;">0.93</td>
+<td style="text-align: right;"><strong>1.04</strong></td>
+<td style="text-align: right;"><strong>1.08</strong></td>
+<td style="text-align: right;"><strong>1.17</strong></td>
+</tr>
+<tr>
+<td>4096 x 11008</td>
+<td style="text-align: right;">0.93</td>
+<td style="text-align: right;">0.93</td>
+<td style="text-align: right;">0.98</td>
+<td style="text-align: right;">0.99</td>
+<td style="text-align: right;">0.97</td>
+<td style="text-align: right;"><strong>1.07</strong></td>
+<td style="text-align: right;"><strong>1.07</strong></td>
+<td style="text-align: right;"><strong>1.17</strong></td>
+</tr>
+<tr>
+<td>11008 x 4096</td>
+<td style="text-align: right;">0.81</td>
+<td style="text-align: right;">0.80</td>
+<td style="text-align: right;">0.96</td>
+<td style="text-align: right;">0.86</td>
+<td style="text-align: right;">0.95</td>
+<td style="text-align: right;"><strong>1.05</strong></td>
+<td style="text-align: right;"><strong>1.10</strong></td>
+<td style="text-align: right;"><strong>1.12</strong></td>
+</tr>
+<tr>
+<td>8960 x 1536 (1.5B down)</td>
+<td style="text-align: right;">0.78</td>
+<td style="text-align: right;">0.84</td>
+<td style="text-align: right;">0.91</td>
+<td style="text-align: right;">0.86</td>
+<td style="text-align: right;"><strong>1.10</strong></td>
+<td style="text-align: right;">0.85</td>
+<td style="text-align: right;"><strong>1.12</strong></td>
+<td style="text-align: right;"><strong>1.22</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>Correction (2026-12-01).</strong> The earlier table was too kind to this repository. <code>compare_marlin_ops.py</code> timed Marlin first after each GPU warm-up, in every round, and that first timing reads slow: with the old tool and the fixed one
+run back to back on the same code (two passes each, RTX 4050), Marlin's times were 10 % too long on average and up to 23 %, ours 0.2-2 %. The fixed tool throws one timing away after each warm-up and alternates the order; it also repeats
+better (median difference between two passes 0.1-0.8 % instead of 2.1-2.4 %). The table is the mean of its two passes. W4A8 beats Marlin in 12 of these 32 cells (the old tool: 17), as a rule from 128 rows, not from 64. The vLLM tokens/s above
+do not come from this tool, and <code>compare_marlin.py</code> (the tables of "Performance snapshot", CUPTI kernel times) does not show the effect (at most 0.6 % on Marlin).</p>
+</blockquote>
+<p>(the W4A16 op, exact Marlin numerics, is 0.99 / 0.98 / 0.96 / 0.69 / 0.85 / 0.74 / 0.85 / 0.83 on 4096 x 4096). What changed it: the INT8 kernel's schedule is now <em>measured per layer shape</em> (<code>int8_plan.py</code>; <code>ncu</code> showed the kernel
+waiting on global loads, long-scoreboard 67 % of the stalls, and a 64 x 64 block with a 256-deep K tile keeps more weight bytes in flight than the old rule's 64 x 128 block: 115 -&gt; 65 us at 64 rows, 253 -&gt; 145 us at 64 x 4096 x 11008) and the integer scales are kept K-major
+(8 adjacent output channels = one vector load). Below ~128 rows Marlin is mostly still ahead because the W4A8 op has two extra costs it does not: quantising the activations (one kernel, ~3 us and its launch gap) and, at 1-16 rows, a decode kernel that is not as tight.</p>
+<p>Prefill (vLLM, 16 prompts of ~1000 tokens, Qwen2.5-1.5B, two runs): W4A16 0.90-0.92x of Marlin (11445 / 11068 tokens/s for Marlin, 10289 / 10188 here; an earlier claim of 1.1-1.15x does not hold on this model: the GEMMs take 1162 ms against Marlin's 1050 and a padded tail chunk still copies), W4A8 1.07-1.14x. The W4A8 path is not the same numerics as Marlin's W4A16 (INT8 activations; weights quantised by round-to-nearest on load, or GPTQ-quantised into a
+W4A8 checkpoint: wikitext-2 perplexity of Qwen2.5-0.5B 23.7 / 21.1 against 20.5 for GPTQ W4A16). Qwen2.5-3B reaches 0.93 / 0.87 / 0.78 / 0.76-0.82 of Marlin at 1 / 32 / 64 / 96-256 requests with W4A16;
+Llama-3.2-1B (checkpoint made with this repository) gives the same greedy text as Hugging Face.</p>
+<h2 id="rtx-3090-sm_86-82-sms">RTX 3090 (sm_86, 82 SMs)<a class="headerlink" href="#rtx-3090-sm_86-82-sms" title="Permanent link">#</a></h2>
+<blockquote>
+<p><strong>Update (2026-12-07).</strong> The <code>quantforge</code> (W4A16) decode figures in this section were measured before register-B decode, which is now on by default: see <a href="vllm.html#register-b-decode-int4-hand-written-kernels-since-2026-12-07">Register-B decode</a>.</p>
+</blockquote>
+<p>One session on one of the two cards of a shared server (driver 535.183.01, torch 2.11.0+cu129, vLLM 0.25.1+cu129), an empty plan cache (the plugin planned its own schedules while loading), two interleaved
+rounds (spread at most 2.5 %), every run with no other process seen on that GPU (sampled every 5 s). Throughput: <code>benchmarks/vllm/vllm_batch_sweep.py</code> (generated tokens/s over the concurrent requests, short prompts, 128 new tokens,
+best of 3, <code>QF_GPU_UTIL=0.8</code>). <code>quantforge</code> and Marlin serve the same GPTQ-Int4 checkpoint; <code>quantforge_w4a8</code> quantises the fp16 checkpoint online, so <strong>its 4-bit weights are not Marlin's</strong> (and its activations are INT8).</p>
+<table>
+<thead>
+<tr>
+<th>concurrent requests</th>
+<th style="text-align: right;">1</th>
+<th style="text-align: right;">16</th>
+<th style="text-align: right;">32</th>
+<th style="text-align: right;">64</th>
+<th style="text-align: right;">96</th>
+<th style="text-align: right;">128</th>
+<th style="text-align: right;">160</th>
+<th style="text-align: right;">192</th>
+<th style="text-align: right;">224</th>
+<th style="text-align: right;">256</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Qwen2.5-7B</strong>: Marlin, tokens/s</td>
+<td style="text-align: right;">154</td>
+<td style="text-align: right;">2110</td>
+<td style="text-align: right;">3046</td>
+<td style="text-align: right;">3544</td>
+<td style="text-align: right;">3480</td>
+<td style="text-align: right;">3908</td>
+<td style="text-align: right;">3748</td>
+<td style="text-align: right;">3942</td>
+<td style="text-align: right;">3885</td>
+<td style="text-align: right;">4043</td>
+</tr>
+<tr>
+<td><code>quantforge</code> (W4A16) / Marlin</td>
+<td style="text-align: right;">0.71</td>
+<td style="text-align: right;">0.75</td>
+<td style="text-align: right;">0.77</td>
+<td style="text-align: right;">0.84</td>
+<td style="text-align: right;">0.79</td>
+<td style="text-align: right;">0.81</td>
+<td style="text-align: right;">0.82</td>
+<td style="text-align: right;">0.83</td>
+<td style="text-align: right;">0.83</td>
+<td style="text-align: right;">0.87</td>
+</tr>
+<tr>
+<td><code>quantforge_w4a8</code> / Marlin</td>
+<td style="text-align: right;">0.61</td>
+<td style="text-align: right;">0.67</td>
+<td style="text-align: right;"><strong>1.07</strong></td>
+<td style="text-align: right;"><strong>1.34</strong></td>
+<td style="text-align: right;"><strong>1.30</strong></td>
+<td style="text-align: right;"><strong>1.55</strong></td>
+<td style="text-align: right;"><strong>1.34</strong></td>
+<td style="text-align: right;"><strong>1.53</strong></td>
+<td style="text-align: right;"><strong>1.34</strong></td>
+<td style="text-align: right;"><strong>1.72</strong></td>
+</tr>
+<tr>
+<td><strong>Qwen2.5-1.5B</strong>: Marlin, tokens/s</td>
+<td style="text-align: right;">376</td>
+<td style="text-align: right;">5160</td>
+<td style="text-align: right;">8264</td>
+<td style="text-align: right;">10721</td>
+<td style="text-align: right;">10764</td>
+<td style="text-align: right;">13002</td>
+<td style="text-align: right;">12502</td>
+<td style="text-align: right;">13536</td>
+<td style="text-align: right;">13172</td>
+<td style="text-align: right;">14358</td>
+</tr>
+<tr>
+<td><code>quantforge</code> (W4A16) / Marlin</td>
+<td style="text-align: right;">0.84</td>
+<td style="text-align: right;">0.84</td>
+<td style="text-align: right;">0.86</td>
+<td style="text-align: right;">0.95</td>
+<td style="text-align: right;">0.90</td>
+<td style="text-align: right;">0.82</td>
+<td style="text-align: right;">0.89</td>
+<td style="text-align: right;">0.88</td>
+<td style="text-align: right;">0.90</td>
+<td style="text-align: right;">0.88</td>
+</tr>
+<tr>
+<td><code>quantforge_w4a8</code> / Marlin</td>
+<td style="text-align: right;">0.68</td>
+<td style="text-align: right;">0.75</td>
+<td style="text-align: right;">0.94</td>
+<td style="text-align: right;"><strong>1.22</strong></td>
+<td style="text-align: right;"><strong>1.29</strong></td>
+<td style="text-align: right;"><strong>1.27</strong></td>
+<td style="text-align: right;"><strong>1.30</strong></td>
+<td style="text-align: right;"><strong>1.35</strong></td>
+<td style="text-align: right;"><strong>1.30</strong></td>
+<td style="text-align: right;"><strong>1.36</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Perplexity in the same session (wikitext-2 test, 40 windows of 512 tokens; long prompts, so mostly the large-batch kernels):</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th style="text-align: right;">fp16</th>
+<th style="text-align: right;">GPTQ-Int4, Marlin</th>
+<th style="text-align: right;">the same checkpoint, <code>quantforge</code></th>
+<th style="text-align: right;">online <code>quantforge_w4a8</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Qwen2.5-7B</td>
+<td style="text-align: right;">8.851</td>
+<td style="text-align: right;">9.374</td>
+<td style="text-align: right;">9.374</td>
+<td style="text-align: right;">9.313</td>
+</tr>
+<tr>
+<td>Qwen2.5-1.5B</td>
+<td style="text-align: right;">11.932</td>
+<td style="text-align: right;">13.636</td>
+<td style="text-align: right;">13.637</td>
+<td style="text-align: right;">13.376</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>The RTX 4050 summary above does not carry over:</strong> here the exact W4A16 path is behind Marlin at every batch size (0.71-0.87x on the 7B), also at 1-16 requests. W4A8 is behind below 32 requests and ahead from 32 (7B) / 64 (1.5B).</li>
+<li>Per GEMM on the 7B shapes (<code>benchmarks/ops/compare_marlin_ops.py</code> after its 2026-12-01 fix, cold weights; a later session with the current planner and its own fresh plan cache, one run, 1 / 16 / 32 / 64 / 128 / 256 rows), speed against Marlin:</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>rows</th>
+<th style="text-align: right;">1-16</th>
+<th style="text-align: right;">32</th>
+<th style="text-align: right;">64-256</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>W4A16, 3584-input layers (<code>qkv</code>, <code>o_proj</code>, <code>gate_up</code>)</td>
+<td style="text-align: right;">0.60-0.91</td>
+<td style="text-align: right;">0.63-0.85</td>
+<td style="text-align: right;">0.85-0.94</td>
+</tr>
+<tr>
+<td>W4A16, <code>down_proj</code> (18944 x 3584)</td>
+<td style="text-align: right;">0.57-0.60</td>
+<td style="text-align: right;">0.73</td>
+<td style="text-align: right;">0.78-0.85</td>
+</tr>
+<tr>
+<td>W4A8, all four shapes</td>
+<td style="text-align: right;">0.39-0.76</td>
+<td style="text-align: right;">0.88-1.38</td>
+<td style="text-align: right;"><strong>1.28-2.47</strong></td>
+</tr>
+</tbody>
+</table>
+<p>(The numbers published here before came from the tool with the bias described under "Headline results" and from an older planner.)
+* <strong>After the split-K load fix (2026-12-02)</strong>, same tool, two further runs on this card with the fixed compiler: <code>down_proj</code> W4A16 / Marlin 0.65-0.68 at 1-16 rows, 0.82 at 32, 0.84-0.88 at 64-128 (the fix made split-K kernels 6-20 % faster through the op: 79.9 -&gt; 66.6 us at 1 row; the two runs agree within 0.03). <code>o_proj</code> (3584 x 3584, 16-row split-K now allowed on a GPU above 20 SMs): 25.6 -&gt; 19.5 us at 1 row, W4A16 / Marlin 0.60 -&gt; 0.79. 256 rows of <code>down_proj</code> read 849-953 us (Marlin 531): the planner is unstable there, not yet understood. The vLLM runs of that day were disturbed by a load on the card that nothing in the process list showed and are not quoted; the 7B throughput table above predates the fix. Details: <a href="changelog.html">CHANGELOG</a>.
+* The first 7B run of this card gave 0.55-0.81x for W4A16. What changed it: limits of the planners that had been measured on 20 SMs (split-K width, narrow column blocks), a planner bug for the 128-row rule of very wide
+  outputs, and planning <code>gate_up</code> at 96..256 rows (details and the dead ends in the <a href="changelog.html">CHANGELOG</a>). Schedules differ somewhat from one fresh plan cache to the next (several candidates are within a few per cent).</p>
+<p><strong>Split-K above 64 rows</strong> (added after the tables above, which do not include it). A later session, A/B on one plan cache: A as the plugin planned it, B the same cache with only the split-K plans of 96..256 rows removed. <code>quantforge</code>, vLLM,
+three rounds, median tokens/s of A against B (spread of either at most 2.1 %, no run with a foreign process):</p>
+<table>
+<thead>
+<tr>
+<th>concurrent requests</th>
+<th style="text-align: right;">64</th>
+<th style="text-align: right;">96</th>
+<th style="text-align: right;">128</th>
+<th style="text-align: right;">160</th>
+<th style="text-align: right;">192</th>
+<th style="text-align: right;">224</th>
+<th style="text-align: right;">256</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Qwen2.5-7B</td>
+<td style="text-align: right;">(-0.2 %)</td>
+<td style="text-align: right;"><strong>+3.4 %</strong></td>
+<td style="text-align: right;"><strong>+4.3 %</strong></td>
+<td style="text-align: right;">(+0.6 %)</td>
+<td style="text-align: right;"><strong>+2.8 %</strong></td>
+<td style="text-align: right;">(-0.1 %)</td>
+<td style="text-align: right;">(+0.1 %)</td>
+</tr>
+<tr>
+<td>Qwen2.5-1.5B</td>
+<td style="text-align: right;">(+0.5 %)</td>
+<td style="text-align: right;"><strong>+4.0 %</strong></td>
+<td style="text-align: right;"><strong>+9.4 %</strong></td>
+<td style="text-align: right;"><strong>+3.0 %</strong></td>
+<td style="text-align: right;"><strong>+2.8 %</strong></td>
+<td style="text-align: right;"><strong>+2.4 %</strong></td>
+<td style="text-align: right;"><strong>+5.4 %</strong></td>
+</tr>
+</tbody>
+</table>
+<p>In parentheses: both sides ran the same schedules (64 rows is outside the change; elsewhere the planner did not take split-K for <code>down_proj</code>). Every bold cell was faster in each of the three rounds. Alone, <code>down_proj</code> takes 10-20 % less time
+at the row counts of the 7B that use it (18944 x 3584: 360 -&gt; 291, 367 -&gt; 329, 573 -&gt; 482 us at 96 / 128 / 192 rows) and 9-31 % less on the 1.5B (8960 x 1536, 96..256 rows). B is within 1.6 % of the W4A16 runs behind the first
+table. Dividing A by that session's Marlin therefore gives, as an estimate across sessions, 0.82 / 0.84 / 0.85 at 96 / 128 / 192 requests on the 7B (was 0.79 / 0.81 / 0.83) and 0.90-0.95 at 96..256 on the 1.5B (was 0.82-0.90). The 7B plan at
+128 rows passed the planner's 8 % margin only just (0.917x of the plain kernel), so another fresh cache may leave it out.</p>
+<p><strong>Median-timing planners and the pipeline-depth stage</strong> (a later session; also not in the first tables). Qwen2.5-7B, vLLM. "Old" is the previous planner (<code>QUANTFORGE_PLAN_STAT=min QUANTFORGE_NO_PIPE_PLAN=1</code>), "new" the default; each
+planned into its own empty cache; three interleaved rounds. The card also held another user's idle <code>llama-server</code> (162 MiB, no utilisation in any sample); no other process appeared.</p>
+<table>
+<thead>
+<tr>
+<th>concurrent requests</th>
+<th style="text-align: right;">1</th>
+<th style="text-align: right;">16</th>
+<th style="text-align: right;">32</th>
+<th style="text-align: right;">64</th>
+<th style="text-align: right;">96</th>
+<th style="text-align: right;">128</th>
+<th style="text-align: right;">192</th>
+<th style="text-align: right;">256</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>new / old, mean of three rounds</td>
+<td style="text-align: right;"><strong>+0.9 %</strong></td>
+<td style="text-align: right;"><strong>+2.3 %</strong></td>
+<td style="text-align: right;">+1.2 %</td>
+<td style="text-align: right;">0.0 %</td>
+<td style="text-align: right;">-0.4 %</td>
+<td style="text-align: right;">-0.5 %</td>
+<td style="text-align: right;">+0.2 %</td>
+<td style="text-align: right;">0.0 %</td>
+</tr>
+<tr>
+<td>new / Marlin (one Marlin run)</td>
+<td style="text-align: right;">0.73</td>
+<td style="text-align: right;">0.78</td>
+<td style="text-align: right;">0.79</td>
+<td style="text-align: right;">0.84</td>
+<td style="text-align: right;">0.83</td>
+<td style="text-align: right;">0.84</td>
+<td style="text-align: right;">0.86</td>
+<td style="text-align: right;">0.88</td>
+</tr>
+</tbody>
+</table>
+<p>Only 1 and 16 requests are a gain: the same in all three rounds (repeats of one side within 0.1 %; at 1 request the 0.9 % is a single step of the whole tokens/s that are reported). At 32 the rounds read +2.4 / +0.2 / +1.1 % with repeats
+1.1-1.4 % apart, and 64..256 are within those repeats. Through the op, the gain is the deeper load pipeline (<code>smem-stages=2</code>) at 16 rows: <code>o_proj</code> 30.7 -&gt; 25.6 us, <code>qkv</code> 31.7 -&gt; 25.7 us at one row (steps of the timer are about 1 us).
+At 16 requests, 28 layers of these savings predict 0.29 ms per step and 0.23 ms was observed; at 1 request they predict 0.31 ms and about 0.08 ms was observed (cause unknown). Unlike on the RTX 4050, the pipeline stage gave <code>gate_up</code> no new schedule here, and
+the median timing alone gave no gain (five cells where it chose another kernel: -7 % to +3 %). The extra stage makes planning these four shapes take 2-4x as long (12-37 s against 6-15 s), once per shape.</p>
+<h2 id="performance-snapshot">Performance snapshot<a class="headerlink" href="#performance-snapshot" title="Permanent link">#</a></h2>
 <p>RTX 4050 Laptop (sm_89, 20 SMs, ~192 GB/s), f32 accumulate, group size 128 for the
-Marlin comparison. Reproduce with <code>benchmarks/compare_marlin.py</code> and
-<code>python/quantforge/benchmark.py</code>.</p>
+Marlin comparison. Reproduce with <code>benchmarks/ops/compare_marlin.py</code> and
+<code>python/quantforge/tools/benchmark.py</code>.</p>
 <p><strong>vs. Marlin</strong> (vLLM 0.25.1's hand-written W4A16 kernel; same INT4 weights and scales;
 device kernel time from the CUPTI trace, L2 flushed before every call so the weights
 come from DRAM; kernels timed in interleaved rounds after a GPU warm-up (laptop clocks drift ±30 % otherwise); QuantForge autotuned per shape;
-<a href="https://github.com/Hieu475/QuantForge/blob/main/benchmarks/marlin_rtx4050_sm89.json"><code>benchmarks/marlin_rtx4050_sm89.json</code></a>):</p>
+<a href="https://github.com/Hieu475/QuantForge/blob/main/benchmarks/baselines/marlin_rtx4050_sm89.json"><code>benchmarks/baselines/marlin_rtx4050_sm89.json</code></a>):</p>
 <table>
 <thead>
 <tr>
@@ -141,8 +523,8 @@ come from DRAM; kernels timed in interleaved rounds after a GPU warm-up (laptop 
 </tr>
 </tbody>
 </table>
-<h3 id="against-other-kernels-gemlite-bitsandbytes">Against other kernels (gemlite, bitsandbytes)<a class="headerlink" href="#against-other-kernels-gemlite-bitsandbytes" title="Permanent link">#</a></h3>
-<p>Same method as above (<code>benchmarks/compare_baselines.py</code>, <a href="https://github.com/Hieu475/QuantForge/blob/main/benchmarks/compare_baselines_rtx4050_sm89.json"><code>benchmarks/compare_baselines_rtx4050_sm89.json</code></a>),
+<h3>Against other kernels (gemlite, bitsandbytes)</h3>
+<p>Same method as above (<code>benchmarks/ops/compare_baselines.py</code>, <a href="https://github.com/Hieu475/QuantForge/blob/main/benchmarks/baselines/compare_baselines_rtx4050_sm89.json"><code>benchmarks/baselines/compare_baselines_rtx4050_sm89.json</code></a>),
 kernel time in µs, the fastest of the three INT4 kernels in bold. gemlite is a Triton W4A16 kernel (0.6.0, its own autotuner,
 same INT4 weights and scales); bitsandbytes uses its NF4 code book on the same fp16 matrix (a different quantiser, listed for speed
 only); cuBLAS reads the pre-dequantised fp16 weights (4× the bytes).</p>
@@ -252,8 +634,8 @@ only); cuBLAS reads the pre-dequantised fp16 weights (4× the bytes).</p>
 61 µs at M = 16 where QuantForge needs 50), and 5 % behind it on the wide decode shape 1 × 4096 × 11008 (135.7 against 129.4 µs, after the wave-aware K tile described in <code>PIPELINE.md</code>; it was 149.5 µs before). Marlin is
 the fastest kernel from M = 32 up. The Triton kernel's strength is its autotuned decode path; its prefill kernel is ~15 % slower than
 QuantForge's.</p>
-<h3 id="end-to-end-against-vllm">End to end against vLLM<a class="headerlink" href="#end-to-end-against-vllm" title="Permanent link">#</a></h3>
-<p>vLLM 0.25.1 (offline engine, CUDA graphs, one request, 256 new tokens, best of 3; <code>benchmarks/vllm_e2e.py</code>) on Qwen2.5-0.5B-Instruct:
+<h3>End to end against vLLM</h3>
+<p>vLLM 0.25.1 (offline engine, CUDA graphs, one request, 256 new tokens, best of 3; <code>benchmarks/vllm/vllm_e2e.py</code>) on Qwen2.5-0.5B-Instruct:
 fp16 <strong>165 tokens/s</strong>, the official GPTQ-Int4 checkpoint with Marlin kernels <strong>310 tokens/s</strong> (1.88× faster). QuantForge inside a plain
 Hugging Face model with a static cache and a CUDA graph: fp16 129, INT4 (+ INT8 head) 209 tokens/s (1.62×), 226 with
 <code>torch.compile</code> (1.75×). In absolute terms vLLM is faster, because its model implementation is fully fused (norms, rotary, residuals,
@@ -272,13 +654,14 @@ compute-bound kernel is ~25 % slower than cuBLAS fp16 with group-wise parameters
 harness on the very commit that recorded it gives 50.2 µs (0.99×). With the current method the kernel is on the DRAM
 limit: <code>ncu</code> (<code>dram__bytes_read</code>, caches flushed) shows 9.2 MB read from DRAM for the 8.65 MB of weights and scales, i.e.
 ~184 GB/s at 50 µs, and a 1 GB flush instead of the 256 MB one changes neither kernel's time (50.3 µs both).
-The table above was regenerated in one run (<code>benchmarks/compare_marlin.py --autotune</code>, interleaved rounds);
-<code>benchmarks/l2_residency_check.py</code> reproduces the flush and DRAM-byte checks.</p>
+The table above was regenerated in one run (<code>benchmarks/ops/compare_marlin.py --autotune</code>, interleaved rounds);
+<code>benchmarks/ops/l2_residency_check.py</code> reproduces the flush and DRAM-byte checks.</p>
 </blockquote>
 <p>Without group-wise parameters (per-tensor scale), TFLOP/s, 4096³: 36.9 (cuBLAS fp16
 43.6); 1 × 4096 × 4096 decode: ~49 µs with the weights L2-resident (the kernel is latency-bound there, 3.7× faster than cuBLAS). Numbers from a
-laptop GPU are only meaningful relative to the same machine and clock state.</p><div class="pager"><a href="vllm.html">&larr; vLLM plugin</a><a href="limitations.html">Limitations and layout &rarr;</a></div></article></div>
+laptop GPU are only meaningful relative to the same machine and clock state.</p>
+</article></div>
 </main>
-<footer><div class="wrap">QuantForge is open source under the Apache License 2.0 with LLVM Exceptions. Measurements: one RTX 4050 Laptop GPU (sm_89, 6 GB).</div></footer>
+<footer><div class="wrap">QuantForge is open source under the Apache License 2.0 with LLVM Exceptions. Measurements: an RTX 4050 Laptop GPU (sm_89, 6 GB) and an RTX 3090 (sm_86, 24 GB).</div></footer>
 </body>
 </html>

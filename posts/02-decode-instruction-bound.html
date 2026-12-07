@@ -13,7 +13,7 @@
   <nav><a href="../index.html">Posts</a><a href="../docs/index.html">Docs</a><a href="../about.html">About</a><a href="https://github.com/Hieu475">GitHub</a><a class="langsw" href="../vi/posts/02-decode-instruction-bound.html" hreflang="vi">Tiếng Việt</a></nav>
 </div></header>
 <main class="wrap">
-<article class="post"><p class="meta">2026-11-20 &middot; Hieu475</p><h1>What makes a decode kernel fast: an ablation, and an erratum about a too-good figure</h1><p class="lede">Why the decode kernel was instruction-bound, what each pass is worth (measured cold, today), the benchmarking pitfalls of a laptop GPU, and the correction of an earlier claim of 1.30x over Marlin that did not reproduce.</p><details class="toc"><summary>Contents</summary><div class="toc">
+<article class="post"><p class="meta">2026-11-20 &middot; Hieu475</p><h1>What makes a decode kernel fast: an ablation, and an erratum about a too-good figure</h1><p class="lede">Why the decode kernel was instruction-bound, what each pass is worth (measured cold, today), the benchmarking pitfalls of a laptop GPU, and the correction of an earlier claim of 1.30x over Marlin that did not reproduce.</p><blockquote><p><strong>Update 2026-12-07.</strong> This describes the compiled decode kernels. In the vLLM plugin, 4-bit decode now uses hand-written kernels by default: see <a href="11-register-b-decode.html">the register-B decode post</a>.</p></blockquote><details class="toc"><summary>Contents</summary><div class="toc">
 <ul>
 <li><a href="#step-0-measure-the-right-thing-and-check-it">Step 0: measure the right thing, and check it</a></li>
 <li><a href="#step-1-count-instructions-not-bytes">Step 1: count instructions, not bytes</a></li>

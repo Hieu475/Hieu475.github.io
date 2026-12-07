@@ -13,7 +13,7 @@
   <nav><a href="../index.html">Bài viết</a><a href="../../docs/index.html">Tài liệu (EN)</a><a href="../about.html">Giới thiệu</a><a href="https://github.com/Hieu475">GitHub</a><a class="langsw" href="../../posts/01-overview.html" hreflang="en">English</a></nav>
 </div></header>
 <main class="wrap">
-<article class="post"><p class="meta">2026-11-20 &middot; Hieu475</p><h1>QuantForge: sinh kernel GEMM INT4 / INT8 / FP8 bằng MLIR</h1><p class="lede">Dự án là gì, pipeline compiler được tổ chức ra sao, và toàn bộ kết quả: thời gian kernel so với Marlin, tốc độ decode đầu-cuối trên model thật, và bằng chứng về độ đúng.</p><details class="toc"><summary>Mục lục</summary><div class="toc">
+<article class="post"><p class="meta">2026-11-20 &middot; Hieu475</p><h1>QuantForge: sinh kernel GEMM INT4 / INT8 / FP8 bằng MLIR</h1><p class="lede">Dự án là gì, pipeline compiler được tổ chức ra sao, và toàn bộ kết quả: thời gian kernel so với Marlin, tốc độ decode đầu-cuối trên model thật, và bằng chứng về độ đúng.</p><blockquote><p><strong>Cập nhật 2026-12-07.</strong> Đây là kết quả ngày 2026-11-20. Từ đó đến nay kernel đã chạy trong vLLM, có số đo trên RTX 3090, và phần decode đã đổi: xem <a href="11-register-b-decode.html">bài về register-B decode</a>.</p></blockquote><details class="toc"><summary>Mục lục</summary><div class="toc">
 <ul>
 <li><a href="#vi-sao-luong-tu-hoa-weight-only-va-vi-sao-can-compiler">Vì sao lượng tử hóa weight-only, và vì sao cần compiler</a></li>
 <li><a href="#pipeline">Pipeline</a><ul>

@@ -13,7 +13,7 @@
   <nav><a href="../index.html">Bài viết</a><a href="../../docs/index.html">Tài liệu (EN)</a><a href="../about.html">Giới thiệu</a><a href="https://github.com/Hieu475">GitHub</a><a class="langsw" href="../../posts/08-w4a8-beats-marlin.html" hreflang="en">English</a></nav>
 </div></header>
 <main class="wrap">
-<article class="post"><p class="meta">2026-11-23 &middot; Hieu475</p><h1>Nhanh hơn Marlin chỉ khi dùng lõi INT8: W4A16 không làm được gì, và W4A8 tốn những gì</h1><p class="lede">Đường W4A16 giữ số học chính xác vẫn ở mức 0,8 đến 0,94 của Marlin từ 32 request trở lên, dù thử mọi cách; kernel INT4 cho weight và INT8 cho activation với schedule đã đo vượt Marlin từ khoảng 128 request đồng thời. Các kết quả âm, và ba cái bẫy khi đo đã tốn nhiều ngày.</p><details class="toc"><summary>Mục lục</summary><div class="toc">
+<article class="post"><p class="meta">2026-11-23 &middot; Hieu475</p><h1>Nhanh hơn Marlin chỉ khi dùng lõi INT8: W4A16 không làm được gì, và W4A8 tốn những gì</h1><p class="lede">Đường W4A16 giữ số học chính xác vẫn ở mức 0,8 đến 0,94 của Marlin từ 32 request trở lên, dù thử mọi cách; kernel INT4 cho weight và INT8 cho activation với schedule đã đo vượt Marlin từ khoảng 128 request đồng thời. Các kết quả âm, và ba cái bẫy khi đo đã tốn nhiều ngày.</p><blockquote><p><strong>Cập nhật 2026-12-07.</strong> Số decode W4A16 trong bài có trước register-B decode: xem <a href="11-register-b-decode.html">bài về register-B decode</a>.</p></blockquote><details class="toc"><summary>Mục lục</summary><div class="toc">
 <ul>
 <li><a href="#nhung-gi-khong-lap-uoc-khoang-trong-w4a16">Những gì không lấp được khoảng trống W4A16</a></li>
 <li><a href="#oi-phep-tinh-w4a8">Đổi phép tính: W4A8</a></li>

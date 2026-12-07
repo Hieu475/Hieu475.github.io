@@ -13,7 +13,7 @@
   <nav><a href="../index.html">Posts</a><a href="../docs/index.html">Docs</a><a href="../about.html">About</a><a href="https://github.com/Hieu475">GitHub</a><a class="langsw" href="../vi/posts/08-w4a8-beats-marlin.html" hreflang="vi">Tiếng Việt</a></nav>
 </div></header>
 <main class="wrap">
-<article class="post"><p class="meta">2026-11-23 &middot; Hieu475</p><h1>Faster than Marlin only on the INT8 tensor cores: what W4A16 could not do and what W4A8 took</h1><p class="lede">The exact-numerics W4A16 path stays at 0.8 to 0.94 of Marlin from 32 requests up, whatever I tried; an INT4-weight, INT8-activation kernel with measured schedules passes Marlin from about 128 concurrent requests. The negative results, and three benchmarking traps that cost days.</p><details class="toc"><summary>Contents</summary><div class="toc">
+<article class="post"><p class="meta">2026-11-23 &middot; Hieu475</p><h1>Faster than Marlin only on the INT8 tensor cores: what W4A16 could not do and what W4A8 took</h1><p class="lede">The exact-numerics W4A16 path stays at 0.8 to 0.94 of Marlin from 32 requests up, whatever I tried; an INT4-weight, INT8-activation kernel with measured schedules passes Marlin from about 128 concurrent requests. The negative results, and three benchmarking traps that cost days.</p><blockquote><p><strong>Update 2026-12-07.</strong> The W4A16 decode figures quoted here predate register-B decode: see <a href="11-register-b-decode.html">the register-B decode post</a>.</p></blockquote><details class="toc"><summary>Contents</summary><div class="toc">
 <ul>
 <li><a href="#what-did-not-close-the-w4a16-gap">What did not close the W4A16 gap</a></li>
 <li><a href="#changing-the-arithmetic-w4a8">Changing the arithmetic: W4A8</a></li>

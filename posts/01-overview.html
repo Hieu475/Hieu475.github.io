@@ -13,7 +13,7 @@
   <nav><a href="../index.html">Posts</a><a href="../docs/index.html">Docs</a><a href="../about.html">About</a><a href="https://github.com/Hieu475">GitHub</a><a class="langsw" href="../vi/posts/01-overview.html" hreflang="vi">Tiếng Việt</a></nav>
 </div></header>
 <main class="wrap">
-<article class="post"><p class="meta">2026-11-20 &middot; Hieu475</p><h1>QuantForge: generating INT4 / INT8 / FP8 GEMM kernels with MLIR</h1><p class="lede">What the project is, how the compiler pipeline is organised, and the full set of results: kernel time against Marlin, end-to-end decode speed on real models, and correctness evidence.</p><details class="toc"><summary>Contents</summary><div class="toc">
+<article class="post"><p class="meta">2026-11-20 &middot; Hieu475</p><h1>QuantForge: generating INT4 / INT8 / FP8 GEMM kernels with MLIR</h1><p class="lede">What the project is, how the compiler pipeline is organised, and the full set of results: kernel time against Marlin, end-to-end decode speed on real models, and correctness evidence.</p><blockquote><p><strong>Update 2026-12-07.</strong> These are the results of 2026-11-20. Since then the kernels run inside vLLM, there are RTX 3090 measurements, and decode changed: see <a href="11-register-b-decode.html">the register-B decode post</a>.</p></blockquote><details class="toc"><summary>Contents</summary><div class="toc">
 <ul>
 <li><a href="#why-weight-only-quantisation-and-why-a-compiler">Why weight-only quantisation, and why a compiler</a></li>
 <li><a href="#the-pipeline">The pipeline</a><ul>

@@ -19,10 +19,11 @@
 <li>A <code>qf</code> MLIR dialect (<code>qf.unpack</code>, <code>qf.dequant</code>) and about twenty passes that lower a quantised matmul to PTX: tiling, shared-memory promotion with <code>cp.async</code> pipelines, fusion of the dequantisation into the weight loads, vectorised loads, packed <code>f16x2</code> dequantisation, register-resident accumulators, <code>mma.sync</code> Tensor Core lowering, weight prefetch, fused epilogues.</li>
 <li>A PyTorch custom op (<code>quantforge::w4a16_gemm</code>) with a C++ dispatcher hot path, works under <code>torch.compile</code> and CUDA graphs.</li>
 <li><code>quantforge.nn</code> / <code>quantforge.gptq</code>: quantise any Hugging Face causal LM (RTN or GPTQ) or load real AWQ / GPTQ checkpoints.</li>
-<li>37 FileCheck tests, about 70 GPU end-to-end tests, and a <code>compute-sanitizer</code> (memcheck + racecheck) script that runs 54 pipeline variants.</li>
+<li>FileCheck tests for the passes, GPU end-to-end tests, and a <code>compute-sanitizer</code> (memcheck + racecheck) script.</li>
+<li>A vLLM plugin, kernel packs that run without a compiler, hand-written register-B decode kernels, and a local dashboard.</li>
 </ul>
 <h2 id="how-to-read-the-numbers">How to read the numbers<a class="headerlink" href="#how-to-read-the-numbers" title="Permanent link">#</a></h2>
-<p>All measurements come from <strong>one laptop GPU</strong> (RTX 4050, sm_89, 6 GB) that is also driving a desktop. Clock speeds drift by up to 30 percent between sessions, so ratios measured in the same run (for example against Marlin) are far more trustworthy than absolute times. There are no results yet on data-centre GPUs (A100, H100); that is the biggest open limitation.</p>
+<p>Measurements come from a laptop GPU (RTX 4050, sm_89, 6 GB) that is also driving a desktop, and, for the Qwen2.5 serving results, from an RTX 3090 on a shared server. Clock speeds drift between sessions, so ratios measured in the same run (for example against Marlin) are far more trustworthy than absolute times. There are no results yet on data-centre GPUs (A100, H100); that is still an open limitation.</p>
 <h2 id="status">Status<a class="headerlink" href="#status" title="Permanent link">#</a></h2>
 <p>Research prototype. It is useful for experiments and for understanding what a compiler can and cannot do for this class of kernel; it is not a replacement for production inference engines.</p></article>
 </main>

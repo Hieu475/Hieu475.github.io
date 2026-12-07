@@ -13,7 +13,7 @@
   <nav><a href="../index.html">Posts</a><a href="../docs/index.html">Docs</a><a href="../about.html">About</a><a href="https://github.com/Hieu475">GitHub</a><a class="langsw" href="../vi/posts/04-mid-batch-postmortem.html" hreflang="vi">Tiếng Việt</a></nav>
 </div></header>
 <main class="wrap">
-<article class="post"><p class="meta">2026-11-20 &middot; Hieu475</p><h1>Why are batches of 32 to 256 slower than Marlin? A post-mortem with a hand-written CUDA prototype</h1><p class="lede">Profiling, ablations and a hand-written Marlin-style kernel to find out what limits the generated kernels at medium batch size. Most hypotheses were wrong, and the negative results are the useful part.</p><details class="toc"><summary>Contents</summary><div class="toc">
+<article class="post"><p class="meta">2026-11-20 &middot; Hieu475</p><h1>Why are batches of 32 to 256 slower than Marlin? A post-mortem with a hand-written CUDA prototype</h1><p class="lede">Profiling, ablations and a hand-written Marlin-style kernel to find out what limits the generated kernels at medium batch size. Most hypotheses were wrong, and the negative results are the useful part.</p><blockquote><p><strong>Update 2026-12-07.</strong> The weight layout change this post pointed to (weights kept in registers) was later built for decode: see <a href="11-register-b-decode.html">the register-B decode post</a>.</p></blockquote><details class="toc"><summary>Contents</summary><div class="toc">
 <ul>
 <li><a href="#hypothesis-1-the-schedule-is-wrong">Hypothesis 1: the schedule is wrong</a></li>
 <li><a href="#hypothesis-2-not-enough-parallelism">Hypothesis 2: not enough parallelism</a></li>

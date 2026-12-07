@@ -13,7 +13,7 @@
   <nav><a href="../index.html">Posts</a><a href="../docs/index.html">Docs</a><a href="../about.html">About</a><a href="https://github.com/Hieu475">GitHub</a><a class="langsw" href="../vi/posts/06-inside-vllm.html" hreflang="vi">Tiếng Việt</a></nav>
 </div></header>
 <main class="wrap">
-<article class="post"><p class="meta">2026-11-20 &middot; Hieu475</p><h1>QuantForge inside vLLM: a fair end-to-end comparison, and where the 20 to 30 percent went</h1><p class="lede">A vLLM quantization plugin that runs the generated kernels in a real serving engine, the throughput against Marlin at 1 to 64 concurrent requests, and how a per-layer diagnosis led to K-folding and shape-aware default schedules (70-80 percent of Marlin to 73-88 percent).</p><details class="toc"><summary>Contents</summary><div class="toc">
+<article class="post"><p class="meta">2026-11-20 &middot; Hieu475</p><h1>QuantForge inside vLLM: a fair end-to-end comparison, and where the 20 to 30 percent went</h1><p class="lede">A vLLM quantization plugin that runs the generated kernels in a real serving engine, the throughput against Marlin at 1 to 64 concurrent requests, and how a per-layer diagnosis led to K-folding and shape-aware default schedules (70-80 percent of Marlin to 73-88 percent).</p><blockquote><p><strong>Update 2026-12-07.</strong> The vLLM throughput figures here are older than the current default kernels: see <a href="11-register-b-decode.html">the register-B decode post</a>.</p></blockquote><details class="toc"><summary>Contents</summary><div class="toc">
 <ul>
 <li><a href="#the-plugin">The plugin</a></li>
 <li><a href="#same-checkpoint-same-engine-the-result">Same checkpoint, same engine: the result</a></li>

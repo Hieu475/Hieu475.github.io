@@ -13,7 +13,7 @@
   <nav><a href="../index.html">Bài viết</a><a href="../../docs/index.html">Tài liệu (EN)</a><a href="../about.html">Giới thiệu</a><a href="https://github.com/Hieu475">GitHub</a><a class="langsw" href="../../posts/04-mid-batch-postmortem.html" hreflang="en">English</a></nav>
 </div></header>
 <main class="wrap">
-<article class="post"><p class="meta">2026-11-20 &middot; Hieu475</p><h1>Vì sao batch 32 đến 256 chậm hơn Marlin? Một bài mổ xẻ với prototype CUDA viết tay</h1><p class="lede">Profiling, ablation và một kernel kiểu Marlin viết tay để tìm ra điều gì giới hạn các kernel sinh ra ở batch cỡ vừa. Hầu hết giả thuyết đều sai, và các kết quả âm mới là phần hữu ích.</p><details class="toc"><summary>Mục lục</summary><div class="toc">
+<article class="post"><p class="meta">2026-11-20 &middot; Hieu475</p><h1>Vì sao batch 32 đến 256 chậm hơn Marlin? Một bài mổ xẻ với prototype CUDA viết tay</h1><p class="lede">Profiling, ablation và một kernel kiểu Marlin viết tay để tìm ra điều gì giới hạn các kernel sinh ra ở batch cỡ vừa. Hầu hết giả thuyết đều sai, và các kết quả âm mới là phần hữu ích.</p><blockquote><p><strong>Cập nhật 2026-12-07.</strong> Việc đổi layout weight mà bài này nhắc tới (giữ weight trong thanh ghi) sau đó đã được làm cho decode: xem <a href="11-register-b-decode.html">bài về register-B decode</a>.</p></blockquote><details class="toc"><summary>Mục lục</summary><div class="toc">
 <ul>
 <li><a href="#gia-thuyet-1-schedule-sai">Giả thuyết 1: schedule sai</a></li>
 <li><a href="#gia-thuyet-2-khong-u-song-song">Giả thuyết 2: không đủ song song</a></li>
