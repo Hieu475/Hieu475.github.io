@@ -5,15 +5,25 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Runtime and PyTorch op - Docs - QuantForge Notes</title>
 <meta name="description" content="Host side, compile cache, row buckets and the launches around the GEMM.">
+<meta property="og:title" content="Runtime and PyTorch op - Docs - QuantForge Notes">
+<meta property="og:description" content="Host side, compile cache, row buckets and the launches around the GEMM.">
 <link rel="stylesheet" href="../assets/style.css">
+<script>try { const t = localStorage.getItem("qf-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
 </head>
 <body>
-<header class="top"><div class="wrap">
-  <a class="brand" href="../index.html">QuantForge Notes</a>
-  <nav><a href="../index.html">Posts</a><a href="../docs/index.html">Docs</a><a href="../about.html">About</a><a href="https://github.com/Hieu475">GitHub</a><a class="langsw" href="../vi/index.html" hreflang="vi">Tiếng Việt</a></nav>
+<header class="top"><div class="bar">
+    <a class="brand" href="../index.html">QuantForge Notes</a>
+    <nav>
+        <a href="../index.html">Blog</a>
+        <a href="../docs/index.html">Docs</a>
+        <a href="../about.html">About</a>
+        <a href="https://github.com/Hieu475">GitHub</a>
+        <a class="pill" href="../vi/index.html" hreflang="vi">Tiếng Việt</a>
+        <button type="button" class="pill themesw">Theme</button>
+    </nav>
 </div></header>
 <main class="wrap">
-<div class="docs"><nav class="side"><details><summary>Documentation</summary><ul><li><a href="getting-started.html">Getting started</a></li><li><a href="quantisation.html">Quantisation formats</a></li><li><a href="pipeline.html">Compiler pipeline</a></li><li><a href="kernels.html">Kernels and measurements</a></li><li><a href="int8-w4a8.html">INT8 and W4A8 GEMM</a></li><li class=cur><a href="runtime.html">Runtime and PyTorch op</a></li><li><a href="vllm.html">vLLM plugin</a></li><li><a href="results.html">Results</a></li><li><a href="limitations.html">Limitations and layout</a></li><li><a href="changelog.html">Changelog</a></li></ul></details><script>if(innerWidth>800)document.querySelector(".side details").open=true</script></nav><article class="post"><h1>Runtime and PyTorch op</h1><p class="lede">Host side, compile cache, row buckets and the launches around the GEMM.</p><p class="meta">From <a href="https://github.com/Hieu475/QuantForge/blob/main/README.md">README.md</a>, <a href="https://github.com/Hieu475/QuantForge/blob/main/python/quantforge/PIPELINE.md">python/quantforge/PIPELINE.md</a></p><details class="toc"><summary>Contents</summary><div class="toc">
+<div class="docs"><nav class="side"><details><summary>Documentation</summary><ul><li><a href="getting-started.html">Getting started</a></li><li><a href="quantisation.html">Quantisation formats</a></li><li><a href="pipeline.html">Compiler pipeline</a></li><li><a href="kernels.html">Kernels and measurements</a></li><li><a href="int8-w4a8.html">INT8 and W4A8 GEMM</a></li><li class=cur><a href="runtime.html">Runtime and PyTorch op</a></li><li><a href="vllm.html">vLLM plugin</a></li><li><a href="results.html">Results</a></li><li><a href="limitations.html">Limitations and layout</a></li><li><a href="changelog.html">Changelog</a></li></ul></details><script>if(innerWidth>800)document.querySelector(".side details").open=true</script></nav><article class="post"><h1>Runtime and PyTorch op</h1><p class="lede">Host side, compile cache, row buckets and the launches around the GEMM.</p><p class="meta">From <a href="https://github.com/Hieu475/QuantForge/blob/main/README.md">README.md</a>, <a href="https://github.com/Hieu475/QuantForge/blob/main/python/quantforge/PIPELINE.md">python/quantforge/PIPELINE.md</a></p><details class="toc"><summary>Table of Contents</summary><div class="toc">
 <ul>
 <li><a href="#as-a-pytorch-op">As a PyTorch op</a></li>
 <li><a href="#runtime-host-side">Runtime (host side)</a></li>
@@ -77,8 +87,7 @@ three launches per Linear. Removing the other two was measured to be worth littl
 gate/up already cut the number of Linears per layer from 7 to 4) and costly: no pad needs the kernel
 to read only M activation rows (cp.async with a source size of 0 for the missing rows, one kernel per
 M; reading them unpadded faults with <code>illegal address</code>), and no convert needs an f16 output memref
-with an f32 accumulator, which the tensor-level IR cannot express without a temporary.</p>
-</article></div>
+with an f32 accumulator, which the tensor-level IR cannot express without a temporary.</p><div class="pager"><a href="int8-w4a8.html">&larr; INT8 and W4A8 GEMM</a><a href="vllm.html">vLLM plugin &rarr;</a></div></article></div>
 </main>
 <footer><div class="wrap">QuantForge is open source under the Apache License 2.0 with LLVM Exceptions. Measurements: an RTX 4050 Laptop GPU (sm_89, 6 GB) and an RTX 3090 (sm_86, 24 GB).</div></footer>
 <script src="../assets/view.js"></script>

@@ -5,15 +5,25 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kernels and measurements - Docs - QuantForge Notes</title>
 <meta name="description" content="What limits decode, small batch and prefill, with the numbers.">
+<meta property="og:title" content="Kernels and measurements - Docs - QuantForge Notes">
+<meta property="og:description" content="What limits decode, small batch and prefill, with the numbers.">
 <link rel="stylesheet" href="../assets/style.css">
+<script>try { const t = localStorage.getItem("qf-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
 </head>
 <body>
-<header class="top"><div class="wrap">
-  <a class="brand" href="../index.html">QuantForge Notes</a>
-  <nav><a href="../index.html">Posts</a><a href="../docs/index.html">Docs</a><a href="../about.html">About</a><a href="https://github.com/Hieu475">GitHub</a><a class="langsw" href="../vi/index.html" hreflang="vi">Tiếng Việt</a></nav>
+<header class="top"><div class="bar">
+    <a class="brand" href="../index.html">QuantForge Notes</a>
+    <nav>
+        <a href="../index.html">Blog</a>
+        <a href="../docs/index.html">Docs</a>
+        <a href="../about.html">About</a>
+        <a href="https://github.com/Hieu475">GitHub</a>
+        <a class="pill" href="../vi/index.html" hreflang="vi">Tiếng Việt</a>
+        <button type="button" class="pill themesw">Theme</button>
+    </nav>
 </div></header>
 <main class="wrap">
-<div class="docs"><nav class="side"><details><summary>Documentation</summary><ul><li><a href="getting-started.html">Getting started</a></li><li><a href="quantisation.html">Quantisation formats</a></li><li><a href="pipeline.html">Compiler pipeline</a></li><li class=cur><a href="kernels.html">Kernels and measurements</a></li><li><a href="int8-w4a8.html">INT8 and W4A8 GEMM</a></li><li><a href="runtime.html">Runtime and PyTorch op</a></li><li><a href="vllm.html">vLLM plugin</a></li><li><a href="results.html">Results</a></li><li><a href="limitations.html">Limitations and layout</a></li><li><a href="changelog.html">Changelog</a></li></ul></details><script>if(innerWidth>800)document.querySelector(".side details").open=true</script></nav><article class="post"><h1>Kernels and measurements</h1><p class="lede">What limits decode, small batch and prefill, with the numbers.</p><p class="meta">From <a href="https://github.com/Hieu475/QuantForge/blob/main/python/quantforge/PIPELINE.md">python/quantforge/PIPELINE.md</a></p><details class="toc"><summary>Contents</summary><div class="toc">
+<div class="docs"><nav class="side"><details><summary>Documentation</summary><ul><li><a href="getting-started.html">Getting started</a></li><li><a href="quantisation.html">Quantisation formats</a></li><li><a href="pipeline.html">Compiler pipeline</a></li><li class=cur><a href="kernels.html">Kernels and measurements</a></li><li><a href="int8-w4a8.html">INT8 and W4A8 GEMM</a></li><li><a href="runtime.html">Runtime and PyTorch op</a></li><li><a href="vllm.html">vLLM plugin</a></li><li><a href="results.html">Results</a></li><li><a href="limitations.html">Limitations and layout</a></li><li><a href="changelog.html">Changelog</a></li></ul></details><script>if(innerWidth>800)document.querySelector(".side details").open=true</script></nav><article class="post"><h1>Kernels and measurements</h1><p class="lede">What limits decode, small batch and prefill, with the numbers.</p><p class="meta">From <a href="https://github.com/Hieu475/QuantForge/blob/main/python/quantforge/PIPELINE.md">python/quantforge/PIPELINE.md</a></p><details class="toc"><summary>Table of Contents</summary><div class="toc">
 <ul>
 <li><a href="#performance-rtx-4050-laptop-sm_89-f32-accumulate-best-of-n">Performance (RTX 4050 Laptop, sm_89, f32 accumulate, best of N)</a></li>
 <li><a href="#measured-against-marlin">Measured against Marlin</a></li>
@@ -23,8 +33,8 @@
 <li><a href="#prefill-m-256">Prefill (M ≥ 256)</a></li>
 <li><a href="#fp8-e4m3-weights">FP8 (E4M3) weights</a></li>
 <li><a href="#wave-aware-k-tile-for-wide-decode-layers-2026-11-20">Wave-aware K tile for wide decode layers (2026-11-20)</a></li>
-<li><a href="#split-k-split-ks-experimental-off-by-default">Split-K (<code>split-k=S</code>, experimental, off by default)</a></li>
-<li><a href="#split-k-with-an-in-kernel-reduction-epilogueatomic-add">Split-K with an in-kernel reduction (<code>epilogue=atomic-add</code>)</a></li>
+<li><a href="#split-k-split-ks-experimental-off-by-default">Split-K (split-k=S, experimental, off by default)</a></li>
+<li><a href="#split-k-with-an-in-kernel-reduction-epilogueatomic-add">Split-K with an in-kernel reduction (epilogue=atomic-add)</a></li>
 <li><a href="#profile-of-a-7b-decode-step-mistral-7b-instruct-rtx-4050">Profile of a 7B decode step (Mistral-7B-Instruct, RTX 4050)</a></li>
 </ul>
 </div>
@@ -84,39 +94,39 @@ group-wise decode kernel from 118 to 83 µs (1 × 4096 × 4096, warm L2) and the
 <p>Measured with <code>ncu</code> and a micro-kernel that only reads the packed weights (RTX 4050, 22.5 MB):</p>
 <ul>
 <li>The read ceiling is ~183 GB/s. 64-byte row segments of the row-major <code>[K, N/2]</code> layout reach it
-  as soon as a few loads are in flight; <strong>32-byte segments (<code>block-tile-n=64</code>) drop to ~75 GB/s</strong>
-  unless the tile is stored contiguously (183 GB/s) — the case for repacking the weights.</li>
+    as soon as a few loads are in flight; <strong>32-byte segments (<code>block-tile-n=64</code>) drop to ~75 GB/s</strong>
+    unless the tile is stored contiguously (183 GB/s) — the case for repacking the weights.</li>
 <li>The kernel is <em>instruction-bound before it is latency-bound</em>: at 183 GB/s there are only ~10
-  thread-instructions per weight to spend. A scalar per-weight <code>I2F</code> (1 per weight, ~7.7
-  instructions per weight in total) was the dominant cost, which is why deeper load pipelining
-  (<code>prefetch-distance</code> ≥ 2), 2-stage buffering, <code>sink-dequant-stores</code> and split-K did nothing
-  on their own.</li>
+    thread-instructions per weight to spend. A scalar per-weight <code>I2F</code> (1 per weight, ~7.7
+    instructions per weight in total) was the dominant cost, which is why deeper load pipelining
+    (<code>prefetch-distance</code> ≥ 2), 2-stage buffering, <code>sink-dequant-stores</code> and split-K did nothing
+    on their own.</li>
 <li>Regression found by that analysis: after <code>GroupRowOfTile</code> started folding the group row of a
-  K tile (tile-k &gt; 64 previously never matched), the 8 per-item scale / zero-point scalar loads
-  became identical and only the first was vectorised, so <code>quantforge-vectorize-dequant</code> stopped
-  matching 7 of 8 items. Fixing it (all duplicate loads are replaced) restored the packed dequantisation.
-  <code>test/Transforms/gpu_pipeline_groupwise.mlir</code> now checks that no <code>cvt.rn.f16</code> is left in the PTX.
-  (An earlier version of this note quoted 53 → 38 µs for that fix and "faster than Marlin"; those timings came from
-  development runs that are not reproducible: the same kernels measure 50 µs cold, on par with Marlin's 49.6 µs, see
-  the ablation below.)</li>
+    K tile (tile-k &gt; 64 previously never matched), the 8 per-item scale / zero-point scalar loads
+    became identical and only the first was vectorised, so <code>quantforge-vectorize-dequant</code> stopped
+    matching 7 of 8 items. Fixing it (all duplicate loads are replaced) restored the packed dequantisation.
+    <code>test/Transforms/gpu_pipeline_groupwise.mlir</code> now checks that no <code>cvt.rn.f16</code> is left in the PTX.
+    (An earlier version of this note quoted 53 → 38 µs for that fix and "faster than Marlin"; those timings came from
+    development runs that are not reproducible: the same kernels measure 50 µs cold, on par with Marlin's 49.6 µs, see
+    the ablation below.)</li>
 <li>
 <p><strong>Ablation of the decode kernel, cold L2, 1 × 4096 × 4096 (2026-11-20):</strong> all passes 50 µs; scalar dequantisation
-  (<code>vectorize-dequant=false</code>) 58 µs (+16 %); no look-ahead (<code>prefetch-distance=0</code>) 61 µs (+22 %); scalar scale / zero-point /
-  weight loads (<code>vectorize-loads=false</code>) 156 µs (3.1×). With the weights L2-resident (no flush) the full kernel is 49 µs:
-  it is latency-bound, not bandwidth-bound, at this size.</p>
+    (<code>vectorize-dequant=false</code>) 58 µs (+16 %); no look-ahead (<code>prefetch-distance=0</code>) 61 µs (+22 %); scalar scale / zero-point /
+    weight loads (<code>vectorize-loads=false</code>) 156 µs (3.1×). With the weights L2-resident (no flush) the full kernel is 49 µs:
+    it is latency-bound, not bandwidth-bound, at this size.</p>
 </li>
 <li>
 <p><strong>Wave quantization.</strong> Effective bandwidth by N (K = 4096, <code>block-tile-n=128</code>): 183.6 GB/s at
-  N = 8192 (64 blocks), 169 at N = 10240 (80 blocks = 4 resident blocks × 20 SMs), ~151 for every
-  N whose grid exceeds the resident-block count (86, 96, 112 blocks): the tail wave runs with
-  little parallelism. A smaller K tile (<code>block-tile-k=64</code>: less shared memory per block) together
-  with <code>prefetch-distance=1</code> (which keeps the bytes in flight) moved 1 × 4096 × 11008 from
-  153 to 140 µs; the autotuner now tries it.</p>
+    N = 8192 (64 blocks), 169 at N = 10240 (80 blocks = 4 resident blocks × 20 SMs), ~151 for every
+    N whose grid exceeds the resident-block count (86, 96, 112 blocks): the tail wave runs with
+    little parallelism. A smaller K tile (<code>block-tile-k=64</code>: less shared memory per block) together
+    with <code>prefetch-distance=1</code> (which keeps the bytes in flight) moved 1 × 4096 × 11008 from
+    153 to 140 µs; the autotuner now tries it.</p>
 </li>
 <li>Benchmark pitfall: with the L2 flushed, a harness that happens to copy the activations (the
-  padding path for M &lt; 16) hands the kernel hot A while M = 16 gets cold A (an earlier note quoted 63 vs 38 µs on the
-  same kernel; with the current harness M = 1, 4 and 16 all measure 50 µs). <code>compare_marlin.py</code> now re-touches the activations after the flush for every
-  kernel.</li>
+    padding path for M &lt; 16) hands the kernel hot A while M = 16 gets cold A (an earlier note quoted 63 vs 38 µs on the
+    same kernel; with the current harness M = 1, 4 and 16 all measure 50 µs). <code>compare_marlin.py</code> now re-touches the activations after the flush for every
+    kernel.</li>
 </ul>
 <p>Untried: stream-K / persistent scheduling for the tail wave. Marlin-style offline repacking (contiguous 16-byte-per-thread
 reads, dequantisation straight into the MMA fragment layout, no shared-memory round trip for B) was only prototyped by
@@ -201,10 +211,10 @@ the S partial results. The block tiling then runs inside it. <code>mergeSplitKFo
 <code>scf.forall (m, n, z)</code> so that <code>quantforge-forall-to-gpu</code> sees a 3-D grid (<code>quantforge-gpu-mapping</code> gives it <code>[y, x, z]</code>), and changes three things:</p>
 <ul>
 <li>the partial buffer is <code>P[S, M, N]</code>, not <code>[M, N, S]</code>: the tile of a block must be contiguous, otherwise <code>convert-vector-to-gpu</code> does not recognise the accumulator
-  load and the contraction stays a <code>vector.contract</code> that cannot be lowered;</li>
+    load and the contraction stays a <code>vector.contract</code> that cannot be lowered;</li>
 <li>blocks read and write their own tile <code>P[z, m, n]</code> directly (a whole-slice view <code>P[z]</code> makes bufferization copy the full <code>[M, N]</code> slice per block, with a device <code>malloc</code>);</li>
 <li>the zero fill of <code>P</code> is dropped when the kernel overwrites its output (<code>split-k-init=false</code>, set by the pipeline for <code>accumulate=false</code>): a fill is vectorised into a
-  host-side <code>vector&lt;M x N x S x f32&gt;</code> otherwise. The reduce <code>linalg.generic</code> is excluded from vectorisation (<code>quantforge.no_vectorize</code>) and becomes a second kernel.</li>
+    host-side <code>vector&lt;M x N x S x f32&gt;</code> otherwise. The reduce <code>linalg.generic</code> is excluded from vectorisation (<code>quantforge.no_vectorize</code>) and becomes a second kernel.</li>
 </ul>
 <p>Constraints: <code>K / S</code> must be a multiple of <code>block-tile-k</code> and of the group size. Result: correct (<code>test/Transforms/gpu_pipeline_split_k.mlir</code>, <code>test/E2E/test_split_k.py</code>)
 but 14-23 % faster only for long-K, narrow-N layers at 32 rows, and slower for most shapes at 64 rows (second kernel, <code>S x M x N</code> extra floats, a device allocation per call that
@@ -238,8 +248,7 @@ head is also the embedding table, which RTN handles badly); kernel == dequantise
 weight and picks the W8A16 kernel from <code>packed.shape[1] == scale.shape[1]</code>) is the lossless route:
 ppl 24.08 with group 128 (fp16 head 24.09), 214 tok/s (+16 %); group 32: 24.09, 209 tok/s, Mistral-7B-Instruct-v0.3 (NF4 -&gt; INT4, <code>hf_bnb_to_quantforge.py --quant-head 128 --head-bits 8</code>, back to
 back runs): ppl 8.507 vs 8.506, 35.3 vs 34.4 tok/s (HF generate), 34.9 vs 34.2 (graph) = +2-3 %, as predicted
-by 134 MB / 160 GB/s ~ 0.8 ms of a 28 ms step, and 0.27 GB less VRAM (4.07 GB), the 1400 unfused HF kernels (10 %).</p>
-<aside class="related"><h2>Related posts</h2><ul><li><a href="../posts/02-decode-instruction-bound.html">What makes a decode kernel fast: an ablation, and an erratum about a too-good figure</a></li><li><a href="../posts/04-mid-batch-postmortem.html">Why are batches of 32 to 256 slower than Marlin? A post-mortem with a hand-written CUDA prototype</a></li></ul></aside><div class="pager"><a href="pipeline.html">&larr; Compiler pipeline</a><a href="int8-w4a8.html">INT8 and W4A8 GEMM &rarr;</a></div></article></div>
+by 134 MB / 160 GB/s ~ 0.8 ms of a 28 ms step, and 0.27 GB less VRAM (4.07 GB), the 1400 unfused HF kernels (10 %).</p><aside class="related"><h2>Related Posts</h2><ul><li><a href="../posts/02-decode-instruction-bound.html">What makes a decode kernel fast: an ablation, and an erratum about a too-good figure</a></li><li><a href="../posts/04-mid-batch-postmortem.html">Why are batches of 32 to 256 slower than Marlin? A post-mortem with a hand-written CUDA prototype</a></li></ul></aside><div class="pager"><a href="pipeline.html">&larr; Compiler pipeline</a><a href="int8-w4a8.html">INT8 and W4A8 GEMM &rarr;</a></div></article></div>
 </main>
 <footer><div class="wrap">QuantForge is open source under the Apache License 2.0 with LLVM Exceptions. Measurements: an RTX 4050 Laptop GPU (sm_89, 6 GB) and an RTX 3090 (sm_86, 24 GB).</div></footer>
 <script src="../assets/view.js"></script>

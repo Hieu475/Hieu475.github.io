@@ -5,19 +5,33 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Results - Docs - QuantForge Notes</title>
 <meta name="description" content="The measured numbers: GPU, date and method are in each table.">
+<meta property="og:title" content="Results - Docs - QuantForge Notes">
+<meta property="og:description" content="The measured numbers: GPU, date and method are in each table.">
 <link rel="stylesheet" href="../assets/style.css">
+<script>try { const t = localStorage.getItem("qf-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
 </head>
 <body>
-<header class="top"><div class="wrap">
-  <a class="brand" href="../index.html">QuantForge Notes</a>
-  <nav><a href="../index.html">Posts</a><a href="../docs/index.html">Docs</a><a href="../about.html">About</a><a href="https://github.com/Hieu475">GitHub</a><a class="langsw" href="../vi/index.html" hreflang="vi">Tiếng Việt</a></nav>
+<header class="top"><div class="bar">
+    <a class="brand" href="../index.html">QuantForge Notes</a>
+    <nav>
+        <a href="../index.html">Blog</a>
+        <a href="../docs/index.html">Docs</a>
+        <a href="../about.html">About</a>
+        <a href="https://github.com/Hieu475">GitHub</a>
+        <a class="pill" href="../vi/index.html" hreflang="vi">Tiếng Việt</a>
+        <button type="button" class="pill themesw">Theme</button>
+    </nav>
 </div></header>
 <main class="wrap">
-<div class="docs"><nav class="side"><details><summary>Documentation</summary><ul><li><a href="getting-started.html">Getting started</a></li><li><a href="quantisation.html">Quantisation formats</a></li><li><a href="pipeline.html">Compiler pipeline</a></li><li><a href="kernels.html">Kernels and measurements</a></li><li><a href="int8-w4a8.html">INT8 and W4A8 GEMM</a></li><li><a href="runtime.html">Runtime and PyTorch op</a></li><li><a href="vllm.html">vLLM plugin</a></li><li class=cur><a href="results.html">Results</a></li><li><a href="limitations.html">Limitations and layout</a></li><li><a href="changelog.html">Changelog</a></li></ul></details><script>if(innerWidth>800)document.querySelector(".side details").open=true</script></nav><article class="post"><h1>Results</h1><p class="lede">The measured numbers: GPU, date and method are in each table.</p><p class="meta">From <a href="https://github.com/Hieu475/QuantForge/blob/main/README.md">README.md</a></p><details class="toc"><summary>Contents</summary><div class="toc">
+<div class="docs"><nav class="side"><details><summary>Documentation</summary><ul><li><a href="getting-started.html">Getting started</a></li><li><a href="quantisation.html">Quantisation formats</a></li><li><a href="pipeline.html">Compiler pipeline</a></li><li><a href="kernels.html">Kernels and measurements</a></li><li><a href="int8-w4a8.html">INT8 and W4A8 GEMM</a></li><li><a href="runtime.html">Runtime and PyTorch op</a></li><li><a href="vllm.html">vLLM plugin</a></li><li class=cur><a href="results.html">Results</a></li><li><a href="limitations.html">Limitations and layout</a></li><li><a href="changelog.html">Changelog</a></li></ul></details><script>if(innerWidth>800)document.querySelector(".side details").open=true</script></nav><article class="post"><h1>Results</h1><p class="lede">The measured numbers: GPU, date and method are in each table.</p><p class="meta">From <a href="https://github.com/Hieu475/QuantForge/blob/main/README.md">README.md</a></p><details class="toc"><summary>Table of Contents</summary><div class="toc">
 <ul>
 <li><a href="#headline-results">Headline results</a></li>
 <li><a href="#rtx-3090-sm_86-82-sms">RTX 3090 (sm_86, 82 SMs)</a></li>
-<li><a href="#performance-snapshot">Performance snapshot</a></li>
+<li><a href="#performance-snapshot">Performance snapshot</a><ul>
+<li><a href="#against-other-kernels-gemlite-bitsandbytes">Against other kernels (gemlite, bitsandbytes)</a></li>
+<li><a href="#end-to-end-against-vllm">End to end against vLLM</a></li>
+</ul>
+</li>
 </ul>
 </div>
 </details><h2 id="headline-results">Headline results<a class="headerlink" href="#headline-results" title="Permanent link">#</a></h2>
@@ -25,7 +39,7 @@
 <p><strong>Update (2026-12-07).</strong> The <code>quantforge</code> (W4A16) decode figures in this section were measured before register-B decode, which is now on by default: see <a href="vllm.html#register-b-decode-int4-hand-written-kernels-since-2026-12-07">Register-B decode</a>.</p>
 </blockquote>
 <p>Decode throughput in vLLM against its Marlin kernel on the same GPU, same model, tokens/s summed over the concurrent requests (RTX 4050 laptop, 6 GB; Qwen2.5-1.5B; two
-interleaved runs; details, other models and every negative result in the sections below and in <a href="changelog.html">CHANGELOG.md</a>):</p>
+interleaved runs; details, other models and every negative result in the sections below and in <a href="https://github.com/Hieu475/QuantForge/blob/main/CHANGELOG.md">CHANGELOG.md</a>):</p>
 <table>
 <thead>
 <tr>
@@ -281,8 +295,8 @@ best of 3, <code>QF_GPU_UTIL=0.8</code>). <code>quantforge</code> and Marlin ser
 </table>
 <ul>
 <li><strong>The RTX 4050 summary above does not carry over:</strong> here the exact W4A16 path is behind Marlin at every batch size (0.71-0.87x on the 7B), also at 1-16 requests. W4A8 is behind below 32 requests and ahead from 32 (7B) / 64 (1.5B).</li>
-<li>Per GEMM on the 7B shapes (<code>benchmarks/ops/compare_marlin_ops.py</code> after its 2026-12-01 fix, cold weights; a later session with the current planner and its own fresh plan cache, one run, 1 / 16 / 32 / 64 / 128 / 256 rows), speed against Marlin:</li>
-</ul>
+<li>
+<p>Per GEMM on the 7B shapes (<code>benchmarks/ops/compare_marlin_ops.py</code> after its 2026-12-01 fix, cold weights; a later session with the current planner and its own fresh plan cache, one run, 1 / 16 / 32 / 64 / 128 / 256 rows), speed against Marlin:</p>
 <table>
 <thead>
 <tr>
@@ -314,9 +328,11 @@ best of 3, <code>QF_GPU_UTIL=0.8</code>). <code>quantforge</code> and Marlin ser
 </tbody>
 </table>
 <p>(The numbers published here before came from the tool with the bias described under "Headline results" and from an older planner.)
-* <strong>After the split-K load fix (2026-12-02)</strong>, same tool, two further runs on this card with the fixed compiler: <code>down_proj</code> W4A16 / Marlin 0.65-0.68 at 1-16 rows, 0.82 at 32, 0.84-0.88 at 64-128 (the fix made split-K kernels 6-20 % faster through the op: 79.9 -&gt; 66.6 us at 1 row; the two runs agree within 0.03). <code>o_proj</code> (3584 x 3584, 16-row split-K now allowed on a GPU above 20 SMs): 25.6 -&gt; 19.5 us at 1 row, W4A16 / Marlin 0.60 -&gt; 0.79. 256 rows of <code>down_proj</code> read 849-953 us (Marlin 531): the planner is unstable there, not yet understood. The vLLM runs of that day were disturbed by a load on the card that nothing in the process list showed and are not quoted; the 7B throughput table above predates the fix. Details: <a href="changelog.html">CHANGELOG</a>.
+* <strong>After the split-K load fix (2026-12-02)</strong>, same tool, two further runs on this card with the fixed compiler: <code>down_proj</code> W4A16 / Marlin 0.65-0.68 at 1-16 rows, 0.82 at 32, 0.84-0.88 at 64-128 (the fix made split-K kernels 6-20 % faster through the op: 79.9 -&gt; 66.6 us at 1 row; the two runs agree within 0.03). <code>o_proj</code> (3584 x 3584, 16-row split-K now allowed on a GPU above 20 SMs): 25.6 -&gt; 19.5 us at 1 row, W4A16 / Marlin 0.60 -&gt; 0.79. 256 rows of <code>down_proj</code> read 849-953 us (Marlin 531): the planner is unstable there, not yet understood. The vLLM runs of that day were disturbed by a load on the card that nothing in the process list showed and are not quoted; the 7B throughput table above predates the fix. Details: <a href="https://github.com/Hieu475/QuantForge/blob/main/CHANGELOG.md">CHANGELOG</a>.
 * The first 7B run of this card gave 0.55-0.81x for W4A16. What changed it: limits of the planners that had been measured on 20 SMs (split-K width, narrow column blocks), a planner bug for the 128-row rule of very wide
-  outputs, and planning <code>gate_up</code> at 96..256 rows (details and the dead ends in the <a href="changelog.html">CHANGELOG</a>). Schedules differ somewhat from one fresh plan cache to the next (several candidates are within a few per cent).</p>
+outputs, and planning <code>gate_up</code> at 96..256 rows (details and the dead ends in the <a href="https://github.com/Hieu475/QuantForge/blob/main/CHANGELOG.md">CHANGELOG</a>). Schedules differ somewhat from one fresh plan cache to the next (several candidates are within a few per cent).</p>
+</li>
+</ul>
 <p><strong>Split-K above 64 rows</strong> (added after the tables above, which do not include it). A later session, A/B on one plan cache: A as the plugin planned it, B the same cache with only the split-K plans of 96..256 rows removed. <code>quantforge</code>, vLLM,
 three rounds, median tokens/s of A against B (spread of either at most 2.1 %, no run with a foreign process):</p>
 <table>
@@ -523,7 +539,7 @@ come from DRAM; kernels timed in interleaved rounds after a GPU warm-up (laptop 
 </tr>
 </tbody>
 </table>
-<h3>Against other kernels (gemlite, bitsandbytes)</h3>
+<h3 id="against-other-kernels-gemlite-bitsandbytes">Against other kernels (gemlite, bitsandbytes)<a class="headerlink" href="#against-other-kernels-gemlite-bitsandbytes" title="Permanent link">#</a></h3>
 <p>Same method as above (<code>benchmarks/ops/compare_baselines.py</code>, <a href="https://github.com/Hieu475/QuantForge/blob/main/benchmarks/baselines/compare_baselines_rtx4050_sm89.json"><code>benchmarks/baselines/compare_baselines_rtx4050_sm89.json</code></a>),
 kernel time in µs, the fastest of the three INT4 kernels in bold. gemlite is a Triton W4A16 kernel (0.6.0, its own autotuner,
 same INT4 weights and scales); bitsandbytes uses its NF4 code book on the same fp16 matrix (a different quantiser, listed for speed
@@ -634,7 +650,7 @@ only); cuBLAS reads the pre-dequantised fp16 weights (4× the bytes).</p>
 61 µs at M = 16 where QuantForge needs 50), and 5 % behind it on the wide decode shape 1 × 4096 × 11008 (135.7 against 129.4 µs, after the wave-aware K tile described in <code>PIPELINE.md</code>; it was 149.5 µs before). Marlin is
 the fastest kernel from M = 32 up. The Triton kernel's strength is its autotuned decode path; its prefill kernel is ~15 % slower than
 QuantForge's.</p>
-<h3>End to end against vLLM</h3>
+<h3 id="end-to-end-against-vllm">End to end against vLLM<a class="headerlink" href="#end-to-end-against-vllm" title="Permanent link">#</a></h3>
 <p>vLLM 0.25.1 (offline engine, CUDA graphs, one request, 256 new tokens, best of 3; <code>benchmarks/vllm/vllm_e2e.py</code>) on Qwen2.5-0.5B-Instruct:
 fp16 <strong>165 tokens/s</strong>, the official GPTQ-Int4 checkpoint with Marlin kernels <strong>310 tokens/s</strong> (1.88× faster). QuantForge inside a plain
 Hugging Face model with a static cache and a CUDA graph: fp16 129, INT4 (+ INT8 head) 209 tokens/s (1.62×), 226 with
@@ -659,8 +675,7 @@ The table above was regenerated in one run (<code>benchmarks/ops/compare_marlin.
 </blockquote>
 <p>Without group-wise parameters (per-tensor scale), TFLOP/s, 4096³: 36.9 (cuBLAS fp16
 43.6); 1 × 4096 × 4096 decode: ~49 µs with the weights L2-resident (the kernel is latency-bound there, 3.7× faster than cuBLAS). Numbers from a
-laptop GPU are only meaningful relative to the same machine and clock state.</p>
-</article></div>
+laptop GPU are only meaningful relative to the same machine and clock state.</p><div class="pager"><a href="vllm.html">&larr; vLLM plugin</a><a href="limitations.html">Limitations and layout &rarr;</a></div></article></div>
 </main>
 <footer><div class="wrap">QuantForge is open source under the Apache License 2.0 with LLVM Exceptions. Measurements: an RTX 4050 Laptop GPU (sm_89, 6 GB) and an RTX 3090 (sm_86, 24 GB).</div></footer>
 <script src="../assets/view.js"></script>

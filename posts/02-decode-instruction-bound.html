@@ -5,16 +5,27 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>What makes a decode kernel fast: an ablation, and an erratum about a too-good figure - QuantForge Notes</title>
 <meta name="description" content="Why the decode kernel was instruction-bound, what each pass is worth (measured cold, today), the benchmarking pitfalls of a laptop GPU, and the correction of an earlier claim of 1.30x over Marlin that did not reproduce.">
+<meta property="og:title" content="What makes a decode kernel fast: an ablation, and an erratum about a too-good figure - QuantForge Notes">
+<meta property="og:description" content="Why the decode kernel was instruction-bound, what each pass is worth (measured cold, today), the benchmarking pitfalls of a laptop GPU, and the correction of an earlier claim of 1.30x over Marlin that did not reproduce.">
 <link rel="stylesheet" href="../assets/style.css">
+<script>try { const t = localStorage.getItem("qf-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
 </head>
 <body>
-<header class="top"><div class="wrap">
-  <a class="brand" href="../index.html">QuantForge Notes</a>
-  <nav><a href="../index.html">Posts</a><a href="../docs/index.html">Docs</a><a href="../about.html">About</a><a href="https://github.com/Hieu475">GitHub</a><a class="langsw" href="../vi/posts/02-decode-instruction-bound.html" hreflang="vi">Tiếng Việt</a></nav>
+<header class="top"><div class="bar">
+    <a class="brand" href="../index.html">QuantForge Notes</a>
+    <nav>
+        <a href="../index.html">Blog</a>
+        <a href="../docs/index.html">Docs</a>
+        <a href="../about.html">About</a>
+        <a href="https://github.com/Hieu475">GitHub</a>
+        <a class="pill" href="../vi/posts/02-decode-instruction-bound.html" hreflang="vi">Tiếng Việt</a>
+        <button type="button" class="pill themesw">Theme</button>
+    </nav>
 </div></header>
 <main class="wrap">
-<article class="post"><p class="meta">2026-11-20 &middot; Hieu475</p><h1>What makes a decode kernel fast: an ablation, and an erratum about a too-good figure</h1><p class="lede">Why the decode kernel was instruction-bound, what each pass is worth (measured cold, today), the benchmarking pitfalls of a laptop GPU, and the correction of an earlier claim of 1.30x over Marlin that did not reproduce.</p><blockquote><p><strong>Update 2026-12-07.</strong> This describes the compiled decode kernels. In the vLLM plugin, 4-bit decode now uses hand-written kernels by default: see <a href="11-register-b-decode.html">the register-B decode post</a>.</p></blockquote><details class="toc"><summary>Contents</summary><div class="toc">
+<article class="post"><p class="crumb"><a href="../index.html">Blog</a></p><h1>What makes a decode kernel fast: an ablation, and an erratum about a too-good figure</h1><p class="meta"><time datetime="2026-11-20">Nov 20, 2026</time><span class="dot">·</span>8 min read</p><p class="byline">Hieu475</p><p class="tags"><a class="tag" href="../index.html?tag=kernels">#kernels</a><a class="tag" href="../index.html?tag=benchmarking">#benchmarking</a></p><figure class="hero"><div class="thumb wide t-kernels"><b>0.99x</b><span>of Marlin: the earlier 1.30x did not reproduce</span></div><figcaption>Why the decode kernel was instruction-bound, what each pass is worth (measured cold, today), the benchmarking pitfalls of a laptop GPU, and the correction of an earlier claim of 1.30x over Marlin that did not reproduce.</figcaption></figure><details class="toc" open><summary>Table of Contents</summary><div class="toc">
 <ul>
+<li><a href="#tldr">TL;DR</a></li>
 <li><a href="#step-0-measure-the-right-thing-and-check-it">Step 0: measure the right thing, and check it</a></li>
 <li><a href="#step-1-count-instructions-not-bytes">Step 1: count instructions, not bytes</a></li>
 <li><a href="#step-2-the-scale-loads-that-were-loaded-eight-times-and-the-pass-that-stopped-matching">Step 2: the scale loads that were loaded eight times, and the pass that stopped matching</a></li>
@@ -27,7 +38,14 @@
 <li><a href="#what-to-take-from-this">What to take from this</a></li>
 </ul>
 </div>
-</details><blockquote>
+</details><h2 id="tldr">TL;DR<a class="headerlink" href="#tldr" title="Permanent link">#</a></h2>
+<ul>
+<li><strong>Erratum:</strong> the earlier claim of 1.30x over Marlin is withdrawn; re-measured it is 0.99x.</li>
+<li><strong>The decode kernel was instruction-bound:</strong> about 7.7 thread-instructions per weight.</li>
+<li><strong>Ablation:</strong> without vectorised loads it is 3.1x slower; packed dequantisation and look-ahead are worth 16 to 22 percent each.</li>
+<li><strong>Measure</strong> device time, flush L2 by reading, interleave the kernels, check DRAM bytes.</li>
+</ul>
+<blockquote>
 <p><strong>Erratum (2026-11-20).</strong> An earlier version of this post, and of the project README, claimed that the generated decode kernel needed <strong>38 microseconds</strong> for a 4096 x 4096 layer, "1.30x faster than Marlin". <strong>That figure is wrong</strong>: it does not reproduce. Re-running the same benchmark harness on the very commit that recorded it gives 50.2 microseconds, and the harness today gives 50.0 microseconds against Marlin's 49.6, a ratio of <strong>0.99</strong>. The number was a measurement artefact of the development period that I cannot reconstruct exactly. Everything below has been re-measured today. The page you are reading replaces the old story ("from 53 to 38 microseconds") with the part that did survive: the diagnosis method and an ablation.</p>
 </blockquote>
 <p>A batch-1 decode GEMM reads each INT4 weight once, so it should run at the speed of the memory system. For a 4096 x 4096 layer that is 8.4 MB of weights plus 0.25 MB of scales and 0.25 MB of zero points: 8.65 MB, about 45 microseconds at the 192 GB/s the card's specification allows.</p>
@@ -38,7 +56,7 @@
 <li><strong>A warm L2 makes the kernel look faster than it is.</strong> The RTX 4050 has 24 MB of L2, so an 8 MB INT4 weight stays resident between benchmark iterations and the benchmark measures the cache. Before every call I flush L2.</li>
 <li><strong>How you flush matters.</strong> Writing a 256 MB buffer leaves dirty lines in L2 whose write-back slows the <em>next</em> kernel by 20 to 50 percent; reading the buffer evicts cleanly. The activations then have to be touched again, otherwise a harness that happens to copy them (to pad them) hands the kernel a hot A.</li>
 <li><strong>Clocks drift.</strong> The GPU shares a desktop and its clocks move by up to 30 percent between sessions. Compare kernels <em>interleaved in the same run</em>, never against a number from yesterday. (The erratum is a case in point.)</li>
-<li><strong>Verify that the bytes come from DRAM.</strong> <code>ncu --cache-control all --metrics dram__bytes_read.sum</code> on the decode kernel reports <strong>9.2 MB</strong> read from DRAM for the 8.65 MB of weights and scales; at 50 microseconds that is about <strong>184 GB/s</strong>, essentially the card's DRAM limit. Replacing the 256 MB flush with a 1 GB one changes neither kernel's time (50.3 microseconds for both). The script is <code>benchmarks/l2_residency_check.py</code>.</li>
+<li><strong>Verify that the bytes come from DRAM.</strong> <code>ncu --cache-control all --metrics dram__bytes_read.sum</code> on the decode kernel reports <strong>9.2 MB</strong> read from DRAM for the 8.65 MB of weights and scales; at 50 microseconds that is about <strong>184 GB/s</strong>, essentially the card's DRAM limit. Replacing the 256 MB flush with a 1 GB one changes neither kernel's time (50.3 microseconds for both). The script is <code>benchmarks/ops/l2_residency_check.py</code>.</li>
 </ol>
 <p>So at 4096 x 4096 the generated kernel and Marlin are <strong>both at the DRAM limit</strong>, and a tie is exactly what one should expect.</p>
 <h2 id="step-1-count-instructions-not-bytes">Step 1: count instructions, not bytes<a class="headerlink" href="#step-1-count-instructions-not-bytes" title="Permanent link">#</a></h2>
@@ -180,9 +198,9 @@ weight  = diff * scale            // mul.f16x2: the only rounding
 <li>Count instructions first: the bandwidth arithmetic said the kernel should be at 45 microseconds, only the opcode histogram explained why early versions were not.</li>
 <li>Ablate, do not narrate: the table above is more informative than any story about steps.</li>
 <li>Keep a regression test for every performance property that depends on pass interplay.</li>
-</ol></article>
+</ol><p class="actions"><button type="button" class="pill copylink">Copy link</button><a href="https://github.com/Hieu475/Hieu475.github.io/blob/main/_source/quantforge-notes/content/02-decode-instruction-bound.md">View Markdown Source</a></p><div class="pager"><a class="older" href="01-overview.html"><small>Older</small>QuantForge: generating INT4 / INT8 / FP8 GEMM kernels with MLIR</a><a class="newer" href="03-fp8-without-hardware.html"><small>Newer</small>Dequantising FP8 (E4M3) weights without hardware support: a bit trick that fits in four integer operations</a></div></article><section class="related"><h2>Related Posts</h2><div class="grid"><a class="card small" href="../posts/11-register-b-decode.html" data-tags="vllm kernels" data-search="keeping the weights in registers: decode on par with marlin at 1 to 8 requests, and a bug that only existed inside vllm a hand-written decode kernel that dequantises straight into the tensor-core operands, its numbers on an rtx 4050 and an rtx 3090, garbage tokens caused by a buffer born inside a cuda graph capture, and what the speed costs in memory. vllm kernels"><div class="thumb t-vllm"><b>1.0x</b><span>of Marlin at 1 to 8 requests, RTX 3090</span></div><div class="body"><h3>Keeping the weights in registers: decode on par with Marlin at 1 to 8 requests, and a bug that only existed inside vLLM</h3><p class="meta"><time datetime="2026-12-07">Dec 7, 2026</time><span class="dot">·</span>3 min read</p><p class="excerpt">A hand-written decode kernel that dequantises straight into the tensor-core operands, its numbers on an RTX 4050 and an RTX 3090, garbage tokens caused by a buffer born inside a CUDA graph capture, and what the speed costs in memory.</p></div></a><a class="card small" href="../posts/08-w4a8-beats-marlin.html" data-tags="vllm kernels" data-search="faster than marlin only on the int8 tensor cores: what w4a16 could not do and what w4a8 took the exact-numerics w4a16 path stays at 0.8 to 0.94 of marlin from 32 requests up, whatever i tried; an int4-weight, int8-activation kernel with measured schedules passes marlin from about 128 concurrent requests. the negative results, and three benchmarking traps that cost days. vllm kernels"><div class="thumb t-vllm"><b>1.16x</b><span>of Marlin at 256 requests with W4A8</span></div><div class="body"><h3>Faster than Marlin only on the INT8 tensor cores: what W4A16 could not do and what W4A8 took</h3><p class="meta"><time datetime="2026-11-23">Nov 23, 2026</time><span class="dot">·</span>4 min read</p><p class="excerpt">The exact-numerics W4A16 path stays at 0.8 to 0.94 of Marlin from 32 requests up, whatever I tried; an INT4-weight, INT8-activation kernel with measured schedules passes Marlin from about 128 concurrent requests. The negative results, and three benchmarking traps that cost days.</p></div></a><a class="card small" href="../posts/07-fp8-tensor-cores.html" data-tags="kernels quantization" data-search="fp8 tensor cores on a laptop gpu: twice the speed on paper, no speed-up in a model what the ada fp8 tensor cores deliver for a bare gemm, an fp8 w8a8 layer built on cublaslt, its quality, and why the whole-model prefill is not faster than fp16. kernels quantization"><div class="thumb t-kernels"><b>2.00x</b><span>peak of INT8 Tensor Cores over fp16</span></div><div class="body"><h3>FP8 tensor cores on a laptop GPU: twice the speed on paper, no speed-up in a model</h3><p class="meta"><time datetime="2026-11-20">Nov 20, 2026</time><span class="dot">·</span>38 min read</p><p class="excerpt">What the Ada FP8 tensor cores deliver for a bare GEMM, an FP8 W8A8 layer built on cuBLASLt, its quality, and why the whole-model prefill is not faster than fp16.</p></div></a></div></section>
 </main>
-<footer><div class="wrap">QuantForge is open source under the Apache License 2.0 with LLVM Exceptions. Measurements: one RTX 4050 Laptop GPU (sm_89, 6 GB).</div></footer>
+<footer><div class="wrap">QuantForge is open source under the Apache License 2.0 with LLVM Exceptions. Measurements: an RTX 4050 Laptop GPU (sm_89, 6 GB) and an RTX 3090 (sm_86, 24 GB).</div></footer>
 <script src="../assets/view.js"></script>
 </body>
 </html>

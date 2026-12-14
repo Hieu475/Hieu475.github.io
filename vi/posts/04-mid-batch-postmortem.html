@@ -5,16 +5,27 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vì sao batch 32 đến 256 chậm hơn Marlin? Một bài mổ xẻ với prototype CUDA viết tay - QuantForge Notes</title>
 <meta name="description" content="Profiling, ablation và một kernel kiểu Marlin viết tay để tìm ra điều gì giới hạn các kernel sinh ra ở batch cỡ vừa. Hầu hết giả thuyết đều sai, và các kết quả âm mới là phần hữu ích.">
+<meta property="og:title" content="Vì sao batch 32 đến 256 chậm hơn Marlin? Một bài mổ xẻ với prototype CUDA viết tay - QuantForge Notes">
+<meta property="og:description" content="Profiling, ablation và một kernel kiểu Marlin viết tay để tìm ra điều gì giới hạn các kernel sinh ra ở batch cỡ vừa. Hầu hết giả thuyết đều sai, và các kết quả âm mới là phần hữu ích.">
 <link rel="stylesheet" href="../../assets/style.css">
+<script>try { const t = localStorage.getItem("qf-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
 </head>
 <body>
-<header class="top"><div class="wrap">
-  <a class="brand" href="../index.html">QuantForge Notes</a>
-  <nav><a href="../index.html">Bài viết</a><a href="../../docs/index.html">Tài liệu (EN)</a><a href="../about.html">Giới thiệu</a><a href="https://github.com/Hieu475">GitHub</a><a class="langsw" href="../../posts/04-mid-batch-postmortem.html" hreflang="en">English</a></nav>
+<header class="top"><div class="bar">
+    <a class="brand" href="../index.html">QuantForge Notes</a>
+    <nav>
+        <a href="../index.html">Blog</a>
+        <a href="../../docs/index.html">Docs (EN)</a>
+        <a href="../about.html">Giới thiệu</a>
+        <a href="https://github.com/Hieu475">GitHub</a>
+        <a class="pill" href="../../posts/04-mid-batch-postmortem.html" hreflang="en">English</a>
+        <button type="button" class="pill themesw">Theme</button>
+    </nav>
 </div></header>
 <main class="wrap">
-<article class="post"><p class="meta">2026-11-20 &middot; Hieu475</p><h1>Vì sao batch 32 đến 256 chậm hơn Marlin? Một bài mổ xẻ với prototype CUDA viết tay</h1><p class="lede">Profiling, ablation và một kernel kiểu Marlin viết tay để tìm ra điều gì giới hạn các kernel sinh ra ở batch cỡ vừa. Hầu hết giả thuyết đều sai, và các kết quả âm mới là phần hữu ích.</p><blockquote><p><strong>Cập nhật 2026-12-07.</strong> Việc đổi layout weight mà bài này nhắc tới (giữ weight trong thanh ghi) sau đó đã được làm cho decode: xem <a href="11-register-b-decode.html">bài về register-B decode</a>.</p></blockquote><details class="toc"><summary>Mục lục</summary><div class="toc">
+<article class="post"><p class="crumb"><a href="../index.html">Blog</a></p><h1>Vì sao batch 32 đến 256 chậm hơn Marlin? Một bài mổ xẻ với prototype CUDA viết tay</h1><p class="meta"><time datetime="2026-11-20">20/11/2026</time><span class="dot">·</span>7 phút đọc</p><p class="byline">Hieu475</p><p class="tags"><a class="tag" href="../index.html?tag=kernels">#kernels</a><a class="tag" href="../index.html?tag=postmortem">#postmortem</a></p><figure class="hero"><div class="thumb wide t-kernels"><b>3%</b><span>là phần được lợi khi bỏ phần lớn lệnh dequantisation</span></div><figcaption>Profiling, ablation và một kernel kiểu Marlin viết tay để tìm ra điều gì giới hạn các kernel sinh ra ở batch cỡ vừa. Hầu hết giả thuyết đều sai, và các kết quả âm mới là phần hữu ích.</figcaption></figure><details class="toc" open><summary>Mục lục</summary><div class="toc">
 <ul>
+<li><a href="#tldr">TL;DR</a></li>
 <li><a href="#gia-thuyet-1-schedule-sai">Giả thuyết 1: schedule sai</a></li>
 <li><a href="#gia-thuyet-2-khong-u-song-song">Giả thuyết 2: không đủ song song</a></li>
 <li><a href="#gia-thuyet-3-dram">Giả thuyết 3: DRAM</a></li>
@@ -24,7 +35,14 @@
 <li><a href="#toi-rut-ra-gi">Tôi rút ra gì</a></li>
 </ul>
 </div>
-</details><p>Bảng kernel trong <a href="01-overview.html">bài tổng quan</a> có một vùng khó coi. Ở batch 1 đến 16 kernel sinh ra ngang Marlin; ở 512 hàng trở lên chúng đạt 85 phần trăm; nhưng ở <strong>32, 64, 128 và 256 hàng chúng chỉ bằng 87, 67, 69 và 76 phần trăm Marlin</strong>. Vùng này quan trọng trong thực tế: đó là thứ một server thấy khi có vài request đồng thời hoặc prompt ngắn. Bài này là cuộc điều tra. Kết luận không phải "đây là cách sửa"; nó là danh sách những thứ <em>không phải</em> nguyên nhân, kèm số đo.</p>
+</details><h2 id="tldr">TL;DR<a class="headerlink" href="#tldr" title="Permanent link">#</a></h2>
+<ul>
+<li><strong>Vấn đề:</strong> ở 32 đến 256 hàng, kernel sinh ra chỉ đạt 0,67 đến 0,87x Marlin.</li>
+<li><strong>Không phải nguyên nhân:</strong> tiling, độ song song, DRAM, Tensor Core bão hoà hay phép dequantisation.</li>
+<li><strong>Prototype viết tay:</strong> giữ B trong register được khoảng 13 phần trăm ở 64 hàng, không được gì ở 32.</li>
+<li><strong>Kết luận:</strong> phần còn lại nhiều khả năng là độ sâu tuning (register budget và scheduling).</li>
+</ul>
+<p>Bảng kernel trong <a href="01-overview.html">bài tổng quan</a> có một vùng khó coi. Ở batch 1 đến 16 kernel sinh ra ngang Marlin; ở 512 hàng trở lên chúng đạt 85 phần trăm; nhưng ở <strong>32, 64, 128 và 256 hàng chúng chỉ bằng 87, 67, 69 và 76 phần trăm Marlin</strong>. Vùng này quan trọng trong thực tế: đó là thứ một server thấy khi có vài request đồng thời hoặc prompt ngắn. Bài này là cuộc điều tra. Kết luận không phải "đây là cách sửa"; nó là danh sách những thứ <em>không phải</em> nguyên nhân, kèm số đo.</p>
 <table>
 <thead>
 <tr>
@@ -158,9 +176,9 @@
 <li>Một prototype viết tay là cách nhanh nhất để chặn một dự án compiler lớn. Vài giờ CUDA trả lời một câu hỏi mà lẽ ra tốn nhiều tuần việc MLIR: cách tiếp cận đó cùng lắm cho thêm 13 phần trăm ở M = 64.</li>
 <li>Khoảng cách còn lại với Marlin ở batch cỡ vừa có lẽ không phải khoảng cách compiler-so-với-người mà là khoảng cách <em>độ sâu tuning</em>. Một kernel sinh ra với ngân sách register và lập lịch của Marlin sẽ cần một scheduler hiểu áp lực register, thứ mà pipeline này chưa có.</li>
 </ol>
-<p>Các kernel sinh ra giữ nguyên, với mặc định đã tuning. Prototype được giữ trong repository như một thí nghiệm có tài liệu.</p></article>
+<p>Các kernel sinh ra giữ nguyên, với mặc định đã tuning. Prototype được giữ trong repository như một thí nghiệm có tài liệu.</p><p class="actions"><button type="button" class="pill copylink">Copy link</button><a href="https://github.com/Hieu475/Hieu475.github.io/blob/main/_source/quantforge-notes/content/vi/04-mid-batch-postmortem.md">Xem Markdown gốc</a></p><div class="pager"><a class="older" href="03-fp8-without-hardware.html"><small>Bài cũ hơn</small>Dequantise weight FP8 (E4M3) không cần phần cứng hỗ trợ: một mẹo bit gói gọn trong bốn phép số nguyên</a><a class="newer" href="05-gptq-and-checkpoints.html"><small>Bài mới hơn</small>Chất lượng 4-bit tốt hơn với GPTQ, nạp checkpoint AWQ / GPTQ thật, và vài cái bẫy</a></div></article><section class="related"><h2>Bài liên quan</h2><div class="grid"><a class="card small" href="../posts/11-register-b-decode.html" data-tags="vllm kernels" data-search="giữ weight trong thanh ghi: decode ngang marlin ở 1 đến 8 request, và một lỗi chỉ xuất hiện bên trong vllm một kernel decode viết tay dequantise thẳng vào toán hạng tensor core, số đo trên rtx 4050 và rtx 3090, token rác do một buffer được cấp phát đúng lúc capture cuda graph, và cái giá phải trả bằng bộ nhớ. vllm kernels"><div class="thumb t-vllm"><b>1,0x</b><span>so với Marlin ở 1 đến 8 request, RTX 3090</span></div><div class="body"><h3>Giữ weight trong thanh ghi: decode ngang Marlin ở 1 đến 8 request, và một lỗi chỉ xuất hiện bên trong vLLM</h3><p class="meta"><time datetime="2026-12-07">07/12/2026</time><span class="dot">·</span>3 phút đọc</p><p class="excerpt">Một kernel decode viết tay dequantise thẳng vào toán hạng tensor core, số đo trên RTX 4050 và RTX 3090, token rác do một buffer được cấp phát đúng lúc capture CUDA graph, và cái giá phải trả bằng bộ nhớ.</p></div></a><a class="card small" href="../posts/09-hadamard-rotation.html" data-tags="quantization postmortem" data-search="phép quay hadamard làm w4a8 chính xác hơn w4a16, và một layer của llama-3.2-3b làm nó hỏng quay đầu vào của mọi layer tuyến tính (và weight của nó) bằng ma trận hadamard theo khối xóa gần hết thiệt hại do activation int8 và còn tự trả lại bằng độ chính xác. nó làm gì trên bảy model, layer nơi nó thất bại, quyết định theo từng layer sửa được, và những ý tưởng không hiệu quả. quantization postmortem"><div class="thumb t-quantization"><b>+0,01–0,04</b><span>perplexity phải trả cho activation INT8 sau khi quay</span></div><div class="body"><h3>Phép quay Hadamard làm W4A8 chính xác hơn W4A16, và một layer của Llama-3.2-3B làm nó hỏng</h3><p class="meta"><time datetime="2026-11-23">23/11/2026</time><span class="dot">·</span>6 phút đọc</p><p class="excerpt">Quay đầu vào của mọi layer tuyến tính (và weight của nó) bằng ma trận Hadamard theo khối xóa gần hết thiệt hại do activation INT8 và còn tự trả lại bằng độ chính xác. Nó làm gì trên bảy model, layer nơi nó thất bại, quyết định theo từng layer sửa được, và những ý tưởng không hiệu quả.</p></div></a><a class="card small" href="../posts/08-w4a8-beats-marlin.html" data-tags="vllm kernels" data-search="nhanh hơn marlin chỉ khi dùng lõi int8: w4a16 không làm được gì, và w4a8 tốn những gì đường w4a16 giữ số học chính xác vẫn ở mức 0,8 đến 0,94 của marlin từ 32 request trở lên, dù thử mọi cách; kernel int4 cho weight và int8 cho activation với schedule đã đo vượt marlin từ khoảng 128 request đồng thời. các kết quả âm, và ba cái bẫy khi đo đã tốn nhiều ngày. vllm kernels"><div class="thumb t-vllm"><b>1,16x</b><span>so với Marlin ở 256 request khi dùng W4A8</span></div><div class="body"><h3>Nhanh hơn Marlin chỉ khi dùng lõi INT8: W4A16 không làm được gì, và W4A8 tốn những gì</h3><p class="meta"><time datetime="2026-11-23">23/11/2026</time><span class="dot">·</span>5 phút đọc</p><p class="excerpt">Đường W4A16 giữ số học chính xác vẫn ở mức 0,8 đến 0,94 của Marlin từ 32 request trở lên, dù thử mọi cách; kernel INT4 cho weight và INT8 cho activation với schedule đã đo vượt Marlin từ khoảng 128 request đồng thời. Các kết quả âm, và ba cái bẫy khi đo đã tốn nhiều ngày.</p></div></a></div></section>
 </main>
-<footer><div class="wrap">QuantForge là mã nguồn mở theo Apache License 2.0 với LLVM Exceptions. Mọi số đo: một GPU RTX 4050 Laptop (sm_89, 6 GB).</div></footer>
+<footer><div class="wrap">QuantForge là mã nguồn mở theo Apache License 2.0 với LLVM Exceptions. Số đo: một GPU RTX 4050 Laptop (sm_89, 6 GB) và một RTX 3090 (sm_86, 24 GB).</div></footer>
 <script src="../../assets/view.js"></script>
 </body>
 </html>

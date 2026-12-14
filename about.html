@@ -5,29 +5,40 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>About - QuantForge Notes</title>
 <meta name="description" content="Writing a compiler for low-precision LLM kernels: what worked, what did not, and the numbers.">
+<meta property="og:title" content="About - QuantForge Notes">
+<meta property="og:description" content="Writing a compiler for low-precision LLM kernels: what worked, what did not, and the numbers.">
 <link rel="stylesheet" href="assets/style.css">
+<script>try { const t = localStorage.getItem("qf-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
 </head>
 <body>
-<header class="top"><div class="wrap">
-  <a class="brand" href="index.html">QuantForge Notes</a>
-  <nav><a href="index.html">Posts</a><a href="docs/index.html">Docs</a><a href="about.html">About</a><a href="https://github.com/Hieu475">GitHub</a><a class="langsw" href="vi/about.html" hreflang="vi">Tiếng Việt</a></nav>
+<header class="top"><div class="bar">
+    <a class="brand" href="index.html">QuantForge Notes</a>
+    <nav>
+        <a href="index.html">Blog</a>
+        <a href="docs/index.html">Docs</a>
+        <a href="about.html">About</a>
+        <a href="https://github.com/Hieu475">GitHub</a>
+        <a class="pill" href="vi/about.html" hreflang="vi">Tiếng Việt</a>
+        <button type="button" class="pill themesw">Theme</button>
+    </nav>
 </div></header>
 <main class="wrap">
-<article class="post"><h1>About</h1><p>This blog documents <strong>QuantForge</strong>, an open-source MLIR-based kernel compiler for weight-only quantised LLM inference (W4A16, W8A16 and FP8-weight GEMMs on NVIDIA sm_80+ GPUs), and the experiments around it.</p>
+<article class="post"><h1>About</h1><p>QuantForge is a small compiler, built on MLIR, that generates GPU kernels for <strong>low-precision LLM inference</strong>: INT4, INT8 and FP8 weights multiplied with fp16 activations. These notes are the engineering log of the project: how the kernels are generated, which ideas gave speed-ups, which ones did not, and every number with the method that produced it.</p>
+
+<ul class="stats"><li><b>1.0x</b>of Marlin at 1-8 requests on an RTX 3090 (0.88x at 32-64), with the hand-written register-B decode kernel; it costs a second copy of the weights.</li><li><b>1.01-1.16x</b>of Marlin from about 128 concurrent requests on an RTX 4050, with INT4 weights and INT8 activations.</li><li><b>0.93-0.96x</b>of Marlin MoE in mixture-of-experts decode (0.88x in prefill), as grouped kernels.</li><li><b>2 errata</b>Too-good figures that did not survive re-measurement, and a 0.66x that was a KV-cache artifact.</li></ul><p>This blog documents <strong>QuantForge</strong>, an open-source MLIR-based kernel compiler for weight-only quantised LLM inference (W4A16, W8A16 and FP8-weight GEMMs on NVIDIA sm_80+ GPUs), and the experiments around it.</p>
 <h2 id="what-is-in-the-project">What is in the project<a class="headerlink" href="#what-is-in-the-project" title="Permanent link">#</a></h2>
 <ul>
 <li>A <code>qf</code> MLIR dialect (<code>qf.unpack</code>, <code>qf.dequant</code>) and about twenty passes that lower a quantised matmul to PTX: tiling, shared-memory promotion with <code>cp.async</code> pipelines, fusion of the dequantisation into the weight loads, vectorised loads, packed <code>f16x2</code> dequantisation, register-resident accumulators, <code>mma.sync</code> Tensor Core lowering, weight prefetch, fused epilogues.</li>
 <li>A PyTorch custom op (<code>quantforge::w4a16_gemm</code>) with a C++ dispatcher hot path, works under <code>torch.compile</code> and CUDA graphs.</li>
-<li><code>quantforge.nn</code> / <code>quantforge.gptq</code>: quantise any Hugging Face causal LM (RTN or GPTQ) or load real AWQ / GPTQ checkpoints.</li>
-<li>FileCheck tests for the passes, GPU end-to-end tests, and a <code>compute-sanitizer</code> (memcheck + racecheck) script.</li>
-<li>A vLLM plugin, kernel packs that run without a compiler, hand-written register-B decode kernels, and a local dashboard.</li>
+<li><code>quantforge.integrations.nn</code> / <code>quantforge.quantize.gptq</code>: quantise any Hugging Face causal LM (RTN or GPTQ) or load real AWQ / GPTQ checkpoints.</li>
+<li>37 FileCheck tests, about 70 GPU end-to-end tests, and a <code>compute-sanitizer</code> (memcheck + racecheck) script that runs 54 pipeline variants.</li>
 </ul>
 <h2 id="how-to-read-the-numbers">How to read the numbers<a class="headerlink" href="#how-to-read-the-numbers" title="Permanent link">#</a></h2>
-<p>Measurements come from a laptop GPU (RTX 4050, sm_89, 6 GB) that is also driving a desktop, and, for the Qwen2.5 serving results, from an RTX 3090 on a shared server. Clock speeds drift between sessions, so ratios measured in the same run (for example against Marlin) are far more trustworthy than absolute times. There are no results yet on data-centre GPUs (A100, H100); that is still an open limitation.</p>
+<p>Most measurements come from a <strong>laptop GPU</strong> (RTX 4050, sm_89, 6 GB) that is also driving a desktop; some are from an RTX 3090 (sm_86, 24 GB). Clock speeds drift by up to 30 percent between sessions, so ratios measured in the same run (for example against Marlin) are far more trustworthy than absolute times. There are no results yet on data-centre GPUs (A100, H100); that is the biggest open limitation.</p>
 <h2 id="status">Status<a class="headerlink" href="#status" title="Permanent link">#</a></h2>
 <p>Research prototype. It is useful for experiments and for understanding what a compiler can and cannot do for this class of kernel; it is not a replacement for production inference engines.</p></article>
 </main>
-<footer><div class="wrap">QuantForge is open source under the Apache License 2.0 with LLVM Exceptions. Measurements: one RTX 4050 Laptop GPU (sm_89, 6 GB).</div></footer>
+<footer><div class="wrap">QuantForge is open source under the Apache License 2.0 with LLVM Exceptions. Measurements: an RTX 4050 Laptop GPU (sm_89, 6 GB) and an RTX 3090 (sm_86, 24 GB).</div></footer>
 <script src="assets/view.js"></script>
 </body>
 </html>

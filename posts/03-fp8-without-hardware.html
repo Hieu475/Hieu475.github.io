@@ -5,16 +5,27 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dequantising FP8 (E4M3) weights without hardware support: a bit trick that fits in four integer operations - QuantForge Notes</title>
 <meta name="description" content="How FP8 weights were added to the compiler although LLVM 18&#x27;s NVPTX backend has no FP8 type, why the conversion is exact, how it was vectorised, and what it costs.">
+<meta property="og:title" content="Dequantising FP8 (E4M3) weights without hardware support: a bit trick that fits in four integer operations - QuantForge Notes">
+<meta property="og:description" content="How FP8 weights were added to the compiler although LLVM 18&#x27;s NVPTX backend has no FP8 type, why the conversion is exact, how it was vectorised, and what it costs.">
 <link rel="stylesheet" href="../assets/style.css">
+<script>try { const t = localStorage.getItem("qf-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
 </head>
 <body>
-<header class="top"><div class="wrap">
-  <a class="brand" href="../index.html">QuantForge Notes</a>
-  <nav><a href="../index.html">Posts</a><a href="../docs/index.html">Docs</a><a href="../about.html">About</a><a href="https://github.com/Hieu475">GitHub</a><a class="langsw" href="../vi/posts/03-fp8-without-hardware.html" hreflang="vi">Tiếng Việt</a></nav>
+<header class="top"><div class="bar">
+    <a class="brand" href="../index.html">QuantForge Notes</a>
+    <nav>
+        <a href="../index.html">Blog</a>
+        <a href="../docs/index.html">Docs</a>
+        <a href="../about.html">About</a>
+        <a href="https://github.com/Hieu475">GitHub</a>
+        <a class="pill" href="../vi/posts/03-fp8-without-hardware.html" hreflang="vi">Tiếng Việt</a>
+        <button type="button" class="pill themesw">Theme</button>
+    </nav>
 </div></header>
 <main class="wrap">
-<article class="post"><p class="meta">2026-11-20 &middot; Hieu475</p><h1>Dequantising FP8 (E4M3) weights without hardware support: a bit trick that fits in four integer operations</h1><p class="lede">How FP8 weights were added to the compiler although LLVM 18&#x27;s NVPTX backend has no FP8 type, why the conversion is exact, how it was vectorised, and what it costs.</p><details class="toc"><summary>Contents</summary><div class="toc">
+<article class="post"><p class="crumb"><a href="../index.html">Blog</a></p><h1>Dequantising FP8 (E4M3) weights without hardware support: a bit trick that fits in four integer operations</h1><p class="meta"><time datetime="2026-11-20">Nov 20, 2026</time><span class="dot">·</span>5 min read</p><p class="byline">Hieu475</p><p class="tags"><a class="tag" href="../index.html?tag=quantization">#quantization</a><a class="tag" href="../index.html?tag=compiler">#compiler</a></p><figure class="hero"><div class="thumb wide t-quantization"><b>254/254</b><span>non-NaN FP8 bytes converted exactly</span></div><figcaption>How FP8 weights were added to the compiler although LLVM 18&#x27;s NVPTX backend has no FP8 type, why the conversion is exact, how it was vectorised, and what it costs.</figcaption></figure><details class="toc" open><summary>Table of Contents</summary><div class="toc">
 <ul>
+<li><a href="#tldr">TL;DR</a></li>
 <li><a href="#the-observation">The observation</a></li>
 <li><a href="#it-is-verified-on-all-256-bytes">It is verified on all 256 bytes</a></li>
 <li><a href="#making-it-fast-packed-f16x2">Making it fast: packed f16x2</a></li>
@@ -22,7 +33,13 @@
 <li><a href="#what-it-does-not-do">What it does not do</a></li>
 </ul>
 </div>
-</details><p>FP8 is the other common 8-bit weight format. <strong>E4M3</strong> has 1 sign bit, 4 exponent bits (bias 7) and 3 mantissa bits, a maximum magnitude of 448, no infinities, and a single NaN encoding (<code>0x7F</code> and <code>0xFF</code>). It keeps relative precision across magnitudes, which suits weights better than a uniform INT8 grid when the values span a wide range.</p>
+</details><h2 id="tldr">TL;DR<a class="headerlink" href="#tldr" title="Permanent link">#</a></h2>
+<ul>
+<li><strong>An E4M3 byte moved into f16 bit positions</strong> is exactly 2^-8 times the FP8 value, so integer ops are enough.</li>
+<li><strong>Verified on all 256 bytes</strong>; the packed <code>f16x2</code> form is bit-identical to the scalar one.</li>
+<li><strong>Speed equals INT8</strong> (165 tok/s on Qwen2.5-0.5B); INT4 stays the format for speed.</li>
+</ul>
+<p>FP8 is the other common 8-bit weight format. <strong>E4M3</strong> has 1 sign bit, 4 exponent bits (bias 7) and 3 mantissa bits, a maximum magnitude of 448, no infinities, and a single NaN encoding (<code>0x7F</code> and <code>0xFF</code>). It keeps relative precision across magnitudes, which suits weights better than a uniform INT8 grid when the values span a wide range.</p>
 <p>The compiler could not use the obvious route. The toolchain here is LLVM / MLIR 18: it has no E4M3 floating-point type in the NVPTX backend and does not expose the <code>cvt.f16x2.e4m3x2</code> instruction of newer PTX. Instead of waiting for a newer LLVM, I looked for a conversion that needs nothing but integer instructions.</p>
 <h2 id="the-observation">The observation<a class="headerlink" href="#the-observation" title="Permanent link">#</a></h2>
 <p>Take the FP8 byte <code>s eeee mmm</code> and consider the 16-bit pattern</p>
@@ -95,9 +112,9 @@ w     = (half2 * 256.h2) * scale.h2     // two mul.f16x2
 <p>On this model INT8 and FP8 are equivalent in speed and close in quality, both about 28 percent faster than fp16 (165 against 129 tokens/s) on a model this small. They halve the weight bytes of fp16 rather than quartering them as INT4 does, so INT4 remains the format for speed. FP8 is the format for checkpoints that already ship in it, or when the quality loss of INT4 is unacceptable.</p>
 <h2 id="what-it-does-not-do">What it does not do<a class="headerlink" href="#what-it-does-not-do" title="Permanent link">#</a></h2>
 <p>Only the <em>weights</em> are FP8. The activations stay fp16 and the multiply-accumulate runs on the fp16 Tensor Core path. Using the FP8 Tensor Core of Ada (<code>mma</code> with <code>e4m3</code> operands) to double the arithmetic rate is a different project: it needs FP8 activations, per-tensor activation scales and a way to emit those instructions from LLVM 18. It is not done.</p>
-<p>The FP8 numbers in the table come from round-to-nearest quantisation of fp16 checkpoints. A real FP8 checkpoint (<code>RedHatAI/Qwen2.5-0.5B-Instruct-FP8-dynamic</code>, per-channel scales, weights only) was later loaded with <code>load_quantized_checkpoint(method="fp8")</code>: perplexity 22.543 against 22.441 for the fp16 base model on the same 16 test windows, identical to its dequantised twin to three decimals.</p></article>
+<p>The FP8 numbers in the table come from round-to-nearest quantisation of fp16 checkpoints. A real FP8 checkpoint (<code>RedHatAI/Qwen2.5-0.5B-Instruct-FP8-dynamic</code>, per-channel scales, weights only) was later loaded with <code>load_quantized_checkpoint(method="fp8")</code>: perplexity 22.543 against 22.441 for the fp16 base model on the same 16 test windows, identical to its dequantised twin to three decimals.</p><p class="actions"><button type="button" class="pill copylink">Copy link</button><a href="https://github.com/Hieu475/Hieu475.github.io/blob/main/_source/quantforge-notes/content/03-fp8-without-hardware.md">View Markdown Source</a></p><div class="pager"><a class="older" href="02-decode-instruction-bound.html"><small>Older</small>What makes a decode kernel fast: an ablation, and an erratum about a too-good figure</a><a class="newer" href="04-mid-batch-postmortem.html"><small>Newer</small>Why are batches of 32 to 256 slower than Marlin? A post-mortem with a hand-written CUDA prototype</a></div></article><section class="related"><h2>Related Posts</h2><div class="grid"><a class="card small" href="../posts/10-moe-grouped-gemm.html" data-tags="vllm compiler" data-search="mixture-of-experts as one kernel launch, a prefill gap nobody had measured, and a 0.66x that was an artifact grouped w4a16 gemms through two compiler passes (the expert of each row block read from a device array, no host synchronisation), the first end-to-end moe numbers, a prefill that ran at 0.58 of marlin moe until two fixes, and a diagnosis that chased a gap that was really the kv cache. vllm compiler"><div class="thumb t-vllm"><b>0.93–0.96x</b><span>of Marlin MoE, decode on OLMoE</span></div><div class="body"><h3>Mixture-of-experts as one kernel launch, a prefill gap nobody had measured, and a 0.66x that was an artifact</h3><p class="meta"><time datetime="2026-11-23">Nov 23, 2026</time><span class="dot">·</span>4 min read</p><p class="excerpt">Grouped W4A16 GEMMs through two compiler passes (the expert of each row block read from a device array, no host synchronisation), the first end-to-end MoE numbers, a prefill that ran at 0.58 of Marlin MoE until two fixes, and a diagnosis that chased a gap that was really the KV cache.</p></div></a><a class="card small" href="../posts/09-hadamard-rotation.html" data-tags="quantization postmortem" data-search="a hadamard rotation makes w4a8 more accurate than w4a16, and one layer of llama-3.2-3b breaks it rotating the input of every linear layer (and its weight) by a block hadamard matrix removes almost all of the int8-activation loss and pays for itself in accuracy. what it did on seven models, the layer where it fails, the per-layer decision that fixes it, and the ideas that did not work. quantization postmortem"><div class="thumb t-quantization"><b>+0.01–0.04</b><span>perplexity cost of INT8 activations after rotation</span></div><div class="body"><h3>A Hadamard rotation makes W4A8 more accurate than W4A16, and one layer of Llama-3.2-3B breaks it</h3><p class="meta"><time datetime="2026-11-23">Nov 23, 2026</time><span class="dot">·</span>5 min read</p><p class="excerpt">Rotating the input of every linear layer (and its weight) by a block Hadamard matrix removes almost all of the INT8-activation loss and pays for itself in accuracy. What it did on seven models, the layer where it fails, the per-layer decision that fixes it, and the ideas that did not work.</p></div></a><a class="card small" href="../posts/07-fp8-tensor-cores.html" data-tags="kernels quantization" data-search="fp8 tensor cores on a laptop gpu: twice the speed on paper, no speed-up in a model what the ada fp8 tensor cores deliver for a bare gemm, an fp8 w8a8 layer built on cublaslt, its quality, and why the whole-model prefill is not faster than fp16. kernels quantization"><div class="thumb t-kernels"><b>2.00x</b><span>peak of INT8 Tensor Cores over fp16</span></div><div class="body"><h3>FP8 tensor cores on a laptop GPU: twice the speed on paper, no speed-up in a model</h3><p class="meta"><time datetime="2026-11-20">Nov 20, 2026</time><span class="dot">·</span>38 min read</p><p class="excerpt">What the Ada FP8 tensor cores deliver for a bare GEMM, an FP8 W8A8 layer built on cuBLASLt, its quality, and why the whole-model prefill is not faster than fp16.</p></div></a></div></section>
 </main>
-<footer><div class="wrap">QuantForge is open source under the Apache License 2.0 with LLVM Exceptions. Measurements: one RTX 4050 Laptop GPU (sm_89, 6 GB).</div></footer>
+<footer><div class="wrap">QuantForge is open source under the Apache License 2.0 with LLVM Exceptions. Measurements: an RTX 4050 Laptop GPU (sm_89, 6 GB) and an RTX 3090 (sm_86, 24 GB).</div></footer>
 <script src="../assets/view.js"></script>
 </body>
 </html>
