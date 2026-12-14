@@ -3,7 +3,17 @@ title: Why are batches of 32 to 256 slower than Marlin? A post-mortem with a han
 date: 2026-11-20
 order: 4
 summary: Profiling, ablations and a hand-written Marlin-style kernel to find out what limits the generated kernels at medium batch size. Most hypotheses were wrong, and the negative results are the useful part.
+tags: kernels, postmortem
+stat: 3%
+stat_label: gained by removing most dequantisation work
 ---
+
+## TL;DR {#tldr}
+
+* **Problem:** at 32 to 256 rows the generated kernels reach only 0.67 to 0.87x of Marlin.
+* **Not the cause:** tiling, parallelism, DRAM, Tensor Core saturation or the dequantisation arithmetic.
+* **Hand-written prototype:** keeping B in registers is worth about 13 percent at 64 rows and nothing at 32.
+* **Conclusion:** the rest is most likely tuning depth (register budget and scheduling).
 
 The kernel table in the [overview](01-overview.html) has one ugly region. At batch size 1 to 16 the generated kernels match Marlin; at 512 rows and more they reach 85 percent; but at **32, 64, 128 and 256 rows they are 87, 67, 69 and 76 percent of Marlin**. This regime matters in practice: it is what a server sees with a few concurrent requests or short prompts. This post is the investigation. The conclusion is not "here is the fix"; it is a list of things that are *not* the problem, with measurements.
 

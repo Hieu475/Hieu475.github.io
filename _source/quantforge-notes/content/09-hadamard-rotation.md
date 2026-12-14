@@ -3,7 +3,17 @@ title: A Hadamard rotation makes W4A8 more accurate than W4A16, and one layer of
 date: 2026-11-23
 order: 9
 summary: Rotating the input of every linear layer (and its weight) by a block Hadamard matrix removes almost all of the INT8-activation loss and pays for itself in accuracy. What it did on seven models, the layer where it fails, the per-layer decision that fixes it, and the ideas that did not work.
+tags: quantization, postmortem
+stat: +0.01–0.04
+stat_label: perplexity cost of INT8 activations after rotation
 ---
+
+## TL;DR {#tldr}
+
+* **A block Hadamard rotation** of 128 inputs costs 1 to 4 percent of a decode step and removes most of the INT8-activation loss.
+* **It breaks on Llama-3.2-3B:** one `down_proj` with an attention-sink token gets worse.
+* **Fix:** GPTQ decides per layer from calibration data; online quantisation leaves the first four `down_proj` unrotated.
+* **Did not work:** per-layer rotation search, 3-bit weights, clip search, fp8 KV cache.
 
 INT8 per-token activation quantisation is the price of the faster [W4A8 path](08-w4a8-beats-marlin.html), and it is paid by outlier channels: one large channel sets the token's scale and the rest of the row loses its resolution. The cure known from QuaRot and SpinQuant is to multiply the input by an orthonormal matrix `B` and the weight by the same, `(xB)(WB)^T = xW^T`, so that the layer is unchanged in exact arithmetic but both operands are flatter when they are quantised.
 

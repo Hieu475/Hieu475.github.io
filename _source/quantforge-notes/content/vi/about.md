@@ -12,7 +12,7 @@ Blog này ghi lại **QuantForge**, một compiler kernel mã nguồn mở xây 
 
 ## Cách đọc các con số
 
-Mọi số đo đến từ **một GPU laptop** (RTX 4050, sm_89, 6 GB) vừa chạy desktop. Xung nhịp dao động tới 30 phần trăm giữa các phiên, nên tỷ lệ đo trong cùng một lần chạy (ví dụ so với Marlin) đáng tin hơn nhiều so với thời gian tuyệt đối. Chưa có kết quả trên GPU data-center (A100, H100); đây là hạn chế lớn nhất còn mở.
+Phần lớn số đo đến từ **GPU laptop** (RTX 4050, sm_89, 6 GB) vừa chạy desktop; một số đo trên RTX 3090 (sm_86, 24 GB). Xung nhịp dao động tới 30 phần trăm giữa các phiên, nên tỷ lệ đo trong cùng một lần chạy (ví dụ so với Marlin) đáng tin hơn nhiều so với thời gian tuyệt đối. Chưa có kết quả trên GPU data-center (A100, H100); đây là hạn chế lớn nhất còn mở.
 
 ## Trạng thái
 

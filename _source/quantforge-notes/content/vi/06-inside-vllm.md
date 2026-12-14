@@ -3,7 +3,17 @@ title: QuantForge bên trong vLLM: một phép so sánh đầu-cuối công bằ
 date: 2026-11-20
 order: 6
 summary: Một plugin lượng tử hóa của vLLM chạy các kernel đã sinh trong một engine phục vụ thật, throughput so với Marlin ở 1 đến 64 request đồng thời, và cách một chẩn đoán theo từng layer dẫn tới K-folding và các schedule mặc định theo shape (từ 70-80 phần trăm Marlin lên 73-88 phần trăm).
+tags: vllm, kernels
+stat: 0,81–0,95x
+stat_label: so với Marlin, throughput decode trong vLLM
 ---
+
+## TL;DR {#tldr}
+
+* **Plugin đầu tiên:** 70 đến 80 phần trăm throughput của Marlin, cùng engine, cùng checkpoint.
+* **Khoảng cách nằm ở các layer hẹp** (`down_proj`); K-folding và schedule theo shape lấp được một phần.
+* **Sau cập nhật 2026-11-22** (một kernel mỗi lần gọi): 0,81 đến 0,95x Marlin ở 1 đến 64 request.
+* **Split-K trong compiler** chạy đúng nhưng không đáng bật.
 
 Các benchmark kernel trong [bài tổng quan](01-overview.html) so sánh GEMM tách rời, và các số đầu-cuối so sánh một model Hugging Face với một model khác. Không cái nào trả lời câu hỏi thực tế: **nếu tôi thay Marlin bằng các kernel đã sinh trong cùng một engine, với cùng một checkpoint, tôi mất hay được bao nhiêu throughput?** Một plugin vLLM cho phép làm thí nghiệm đó.
 

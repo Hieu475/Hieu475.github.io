@@ -3,7 +3,17 @@ title: QuantForge: generating INT4 / INT8 / FP8 GEMM kernels with MLIR
 date: 2026-11-20
 order: 1
 summary: What the project is, how the compiler pipeline is organised, and the full set of results: kernel time against Marlin, end-to-end decode speed on real models, and correctness evidence.
+tags: compiler, kernels
+stat: 0.99x
+stat_label: of Marlin at batch-1 decode, 4096 x 4096
 ---
+
+## TL;DR {#tldr}
+
+* **Decode (up to 16 rows)** of a 4096 x 4096 INT4 layer: on par with Marlin (0.99 to 1.01x).
+* **32 to 256 rows** is the weak spot (0.67 to 0.87x of Marlin); prefill is 0.85 to 0.86x.
+* **Whole models** decode 1.64 to 2.26 times faster than fp16 at batch 1, with perplexity 1 to 4 points worse (round-to-nearest).
+* **One kernel per GEMM**, generated from a `qf` dialect; the dequantised weights never reach memory.
 
 ## Why weight-only quantisation, and why a compiler
 

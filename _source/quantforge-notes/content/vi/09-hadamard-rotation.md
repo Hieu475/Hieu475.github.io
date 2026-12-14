@@ -3,7 +3,17 @@ title: Phép quay Hadamard làm W4A8 chính xác hơn W4A16, và một layer c�
 date: 2026-11-23
 order: 9
 summary: Quay đầu vào của mọi layer tuyến tính (và weight của nó) bằng ma trận Hadamard theo khối xóa gần hết thiệt hại do activation INT8 và còn tự trả lại bằng độ chính xác. Nó làm gì trên bảy model, layer nơi nó thất bại, quyết định theo từng layer sửa được, và những ý tưởng không hiệu quả.
+tags: quantization, postmortem
+stat: +0,01–0,04
+stat_label: perplexity phải trả cho activation INT8 sau khi quay
 ---
+
+## TL;DR {#tldr}
+
+* **Phép quay Hadamard theo block** 128 input tốn 1 đến 4 phần trăm một bước decode và xoá gần hết thiệt hại do activation INT8.
+* **Nó hỏng trên Llama-3.2-3B:** một `down_proj` có token attention sink bị tệ đi.
+* **Cách sửa:** GPTQ quyết định theo từng layer bằng calibration data; quantise online thì không quay `down_proj` của bốn layer đầu.
+* **Không hiệu quả:** tìm phép quay theo layer, weight 3-bit, clip search, KV cache fp8.
 
 Lượng tử hóa activation INT8 theo token là cái giá của [đường W4A8](08-w4a8-beats-marlin.html) nhanh hơn, và người trả giá là các kênh ngoại lai: một kênh lớn quyết định scale của token và phần còn lại của hàng mất độ phân giải. Cách chữa quen thuộc từ QuaRot và SpinQuant là nhân đầu vào với một ma trận trực chuẩn `B` và weight với cùng ma trận đó, `(xB)(WB)^T = xW^T`, để layer không đổi về mặt toán học nhưng cả hai vế đều phẳng hơn khi được lượng tử hóa.
 

@@ -3,7 +3,17 @@ title: QuantForge: sinh kernel GEMM INT4 / INT8 / FP8 bằng MLIR
 date: 2026-11-20
 order: 1
 summary: Dự án là gì, pipeline compiler được tổ chức ra sao, và toàn bộ kết quả: thời gian kernel so với Marlin, tốc độ decode đầu-cuối trên model thật, và bằng chứng về độ đúng.
+tags: compiler, kernels
+stat: 0,99x
+stat_label: so với Marlin khi decode batch 1, 4096 x 4096
 ---
+
+## TL;DR {#tldr}
+
+* **Decode (tới 16 hàng)** của layer INT4 4096 x 4096: ngang Marlin (0,99 đến 1,01x).
+* **32 đến 256 hàng** là điểm yếu (0,67 đến 0,87x Marlin); prefill đạt 0,85 đến 0,86x.
+* **Cả model** decode nhanh hơn fp16 1,64 đến 2,26 lần ở batch 1, perplexity kém hơn 1 đến 4 điểm (round-to-nearest).
+* **Một kernel cho mỗi GEMM**, sinh từ dialect `qf`; weight đã dequantise không bao giờ xuống memory.
 
 ## Vì sao lượng tử hóa weight-only, và vì sao cần compiler
 

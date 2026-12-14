@@ -12,7 +12,7 @@ This blog documents **QuantForge**, an open-source MLIR-based kernel compiler fo
 
 ## How to read the numbers
 
-All measurements come from **one laptop GPU** (RTX 4050, sm_89, 6 GB) that is also driving a desktop. Clock speeds drift by up to 30 percent between sessions, so ratios measured in the same run (for example against Marlin) are far more trustworthy than absolute times. There are no results yet on data-centre GPUs (A100, H100); that is the biggest open limitation.
+Most measurements come from a **laptop GPU** (RTX 4050, sm_89, 6 GB) that is also driving a desktop; some are from an RTX 3090 (sm_86, 24 GB). Clock speeds drift by up to 30 percent between sessions, so ratios measured in the same run (for example against Marlin) are far more trustworthy than absolute times. There are no results yet on data-centre GPUs (A100, H100); that is the biggest open limitation.
 
 ## Status
 

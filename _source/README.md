@@ -5,14 +5,12 @@ one blog serves every project.
 
 ## quantforge-notes/
 
-The generator and the Markdown of posts 01-10 (English and Vietnamese) of the QuantForge notes, moved here from `QuantForge/blog/`
-on 2026-12-09.
-
-**It is behind the published site.** Post 11, the layout of 2026-12-07 (sticky header, stat tiles, wide / narrow switch) and the
-regenerated docs exist only as the HTML at the root of this repository. Running `build.py` and copying its output over the root would
-remove them. Port those changes into the generator first, or keep editing the HTML.
+The generator and the Markdown of the posts (English and Vietnamese). It is the only source of the published HTML: edit here,
+then build. Do not edit the HTML at the root by hand.
 
 ```bash
 pip install markdown
-QUANTFORGE_DIR=~/QuantForge python _source/quantforge-notes/build.py     # writes _source/quantforge-notes/site/ (not the root)
+QUANTFORGE_DIR=~/QuantForge python _source/quantforge-notes/build.py --publish    # builds site/ and copies it over the root
 ```
+
+The docs pages are assembled from the README, PIPELINE.md and CHANGELOG of that checkout, so build from a released branch.

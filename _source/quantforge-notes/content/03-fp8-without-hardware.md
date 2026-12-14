@@ -3,7 +3,16 @@ title: Dequantising FP8 (E4M3) weights without hardware support: a bit trick tha
 date: 2026-11-20
 order: 3
 summary: How FP8 weights were added to the compiler although LLVM 18's NVPTX backend has no FP8 type, why the conversion is exact, how it was vectorised, and what it costs.
+tags: quantization, compiler
+stat: 254/254
+stat_label: non-NaN FP8 bytes converted exactly
 ---
+
+## TL;DR {#tldr}
+
+* **An E4M3 byte moved into f16 bit positions** is exactly 2^-8 times the FP8 value, so integer ops are enough.
+* **Verified on all 256 bytes**; the packed `f16x2` form is bit-identical to the scalar one.
+* **Speed equals INT8** (165 tok/s on Qwen2.5-0.5B); INT4 stays the format for speed.
 
 FP8 is the other common 8-bit weight format. **E4M3** has 1 sign bit, 4 exponent bits (bias 7) and 3 mantissa bits, a maximum magnitude of 448, no infinities, and a single NaN encoding (`0x7F` and `0xFF`). It keeps relative precision across magnitudes, which suits weights better than a uniform INT8 grid when the values span a wide range.
 

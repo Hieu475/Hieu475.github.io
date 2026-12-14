@@ -3,7 +3,18 @@ title: Tensor core FP8 trên GPU laptop: nhanh gấp đôi trên giấy, không 
 date: 2026-11-20
 order: 7
 summary: Tensor core FP8 của Ada cho một GEMM trần được bao nhiêu, một layer FP8 W8A8 dựng trên cuBLASLt, chất lượng của nó, và vì sao prefill cả model không nhanh hơn fp16.
+tags: kernels, quantization
+stat: 2,00x
+stat_label: là đỉnh của Tensor Core INT8 so với fp16
 ---
+
+## TL;DR {#tldr}
+
+* **Tensor Core FP8** chạy GEMM trần nhanh hơn 1,9 đến 2,1x, nhưng layer W8A8 dùng cuBLASLt không làm cả model nhanh hơn.
+* **Kernel INT8 và W4A8 của compiler**, khi fuse quantisation vào các op lân cận, đã tăng tốc prefill so với fp16.
+* **Trong vLLM**, W4A8 một bản sao weight đạt 1,12 đến 1,15x Marlin ở prefill và 0,80 đến 0,90x ở decode.
+* **Checkpoint GPTQ W4A8** của Qwen2.5-3B: perplexity 12,54 (online là 13,47), nạp trong 2 giây.
+* Bài này là nhật ký: các cập nhật sau sửa lại kết luận trước.
 
 [Bài về FP8](03-fp8-without-hardware.html) lưu *weight* ở FP8 và vẫn nhân bằng fp16. Dòng GeForce RTX 40 có tensor core nhân trực tiếp các toán hạng FP8, nên bước tự nhiên tiếp theo là **W8A8**: lượng tử hóa cả activation sang FP8 và chạy GEMM trên các core đó. Bài này là nghiên cứu khả thi và kết quả (âm) của nó.
 

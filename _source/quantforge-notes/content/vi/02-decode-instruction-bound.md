@@ -3,7 +3,17 @@ title: Điều gì làm kernel decode nhanh: một bảng ablation, và một đ
 date: 2026-11-20
 order: 2
 summary: Vì sao kernel decode bị giới hạn bởi số lệnh, mỗi pass đáng giá bao nhiêu (đo lạnh, hôm nay), các cạm bẫy khi benchmark trên GPU laptop, và đính chính tuyên bố nhanh hơn Marlin 1.30 lần trước đây không tái hiện được.
+tags: kernels, benchmarking
+stat: 0,99x
+stat_label: so với Marlin: con số 1,30x trước đó không tái hiện được
 ---
+
+## TL;DR {#tldr}
+
+* **Đính chính:** rút lại tuyên bố nhanh hơn Marlin 1,30x; đo lại là 0,99x.
+* **Kernel decode bị giới hạn bởi số lệnh:** khoảng 7,7 thread-instruction cho mỗi weight.
+* **Ablation:** bỏ vectorised load thì chậm 3,1x; packed dequantisation và look-ahead mỗi thứ đáng 16 đến 22 phần trăm.
+* **Cách đo:** device time, flush L2 bằng cách đọc, chạy xen kẽ các kernel, kiểm tra số byte DRAM.
 
 > **Đính chính (2026-11-20).** Phiên bản trước của bài này, và của README dự án, khẳng định kernel decode sinh ra cần **38 micro giây** cho một layer 4096 x 4096, "nhanh hơn Marlin 1.30 lần". **Con số đó sai**: nó không tái hiện được. Chạy lại đúng harness benchmark đó trên chính commit đã ghi nó cho 50.2 micro giây, và harness hôm nay cho 50.0 micro giây so với 49.6 của Marlin, tỷ lệ **0.99**. Con số là một sai lệch đo đạc của giai đoạn phát triển mà tôi không dựng lại chính xác được. Mọi thứ dưới đây đã được đo lại hôm nay. Trang bạn đang đọc thay câu chuyện cũ ("từ 53 xuống 38 micro giây") bằng phần còn đứng vững: phương pháp chẩn đoán và một bảng ablation.
 

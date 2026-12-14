@@ -3,7 +3,17 @@ title: Nhanh hơn Marlin chỉ khi dùng lõi INT8: W4A16 không làm được g
 date: 2026-11-23
 order: 8
 summary: Đường W4A16 giữ số học chính xác vẫn ở mức 0,8 đến 0,94 của Marlin từ 32 request trở lên, dù thử mọi cách; kernel INT4 cho weight và INT8 cho activation với schedule đã đo vượt Marlin từ khoảng 128 request đồng thời. Các kết quả âm, và ba cái bẫy khi đo đã tốn nhiều ngày.
+tags: vllm, kernels
+stat: 1,16x
+stat_label: so với Marlin ở 256 request khi dùng W4A8
 ---
+
+## TL;DR {#tldr}
+
+* **W4A16 giữ số học chính xác** vẫn ở 0,80 đến 0,94x Marlin dù đã thử mọi cách.
+* **W4A8** (weight INT4, activation INT8) vượt Marlin từ khoảng 128 request đồng thời, tới 1,16x.
+* **Không cùng phép tính** với Marlin: activation bị quantise xuống INT8.
+* **Ba bẫy đo lường:** flush L2 bằng cách ghi, default dtype của torch trong vLLM, kích thước KV cache.
 
 [Bài về vLLM](06-inside-vllm.html) kết thúc với một khoảng trống: ở 32 đến 256 request đồng thời, kernel W4A16 do compiler sinh ra chậm hơn Marlin. Bài này kể từ đó đến nay: một danh sách những thứ không lấp được khoảng trống, một thứ đã lấp được (bằng cách đổi phép tính chứ không phải schedule), và các lỗi trong phép đo trên đường đi.
 

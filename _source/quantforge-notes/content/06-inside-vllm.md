@@ -3,7 +3,17 @@ title: QuantForge inside vLLM: a fair end-to-end comparison, and where the 20 to
 date: 2026-11-20
 order: 6
 summary: A vLLM quantization plugin that runs the generated kernels in a real serving engine, the throughput against Marlin at 1 to 64 concurrent requests, and how a per-layer diagnosis led to K-folding and shape-aware default schedules (70-80 percent of Marlin to 73-88 percent).
+tags: vllm, kernels
+stat: 0.81–0.95x
+stat_label: of Marlin, decode throughput in vLLM
 ---
+
+## TL;DR {#tldr}
+
+* **First plugin:** 70 to 80 percent of Marlin's throughput in the same engine with the same checkpoint.
+* **The gap was in narrow layers** (`down_proj`); K-folding and shape-aware schedules closed part of it.
+* **After the 2026-11-22 update** (one kernel per call): 0.81 to 0.95x of Marlin at 1 to 64 requests.
+* **Split-K in the compiler** is correct but not worth enabling.
 
 The kernel benchmarks of the [overview](01-overview.html) compare GEMMs in isolation, and the end-to-end numbers compare a Hugging Face model with a different one. Neither answers the practical question: **if I swap Marlin for the generated kernels in the same engine, with the same checkpoint, how much throughput do I lose or gain?** A vLLM plugin makes that experiment possible.
 

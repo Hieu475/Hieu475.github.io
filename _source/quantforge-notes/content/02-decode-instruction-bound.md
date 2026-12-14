@@ -3,7 +3,17 @@ title: What makes a decode kernel fast: an ablation, and an erratum about a too-
 date: 2026-11-20
 order: 2
 summary: Why the decode kernel was instruction-bound, what each pass is worth (measured cold, today), the benchmarking pitfalls of a laptop GPU, and the correction of an earlier claim of 1.30x over Marlin that did not reproduce.
+tags: kernels, benchmarking
+stat: 0.99x
+stat_label: of Marlin: the earlier 1.30x did not reproduce
 ---
+
+## TL;DR {#tldr}
+
+* **Erratum:** the earlier claim of 1.30x over Marlin is withdrawn; re-measured it is 0.99x.
+* **The decode kernel was instruction-bound:** about 7.7 thread-instructions per weight.
+* **Ablation:** without vectorised loads it is 3.1x slower; packed dequantisation and look-ahead are worth 16 to 22 percent each.
+* **Measure** device time, flush L2 by reading, interleave the kernels, check DRAM bytes.
 
 > **Erratum (2026-11-20).** An earlier version of this post, and of the project README, claimed that the generated decode kernel needed **38 microseconds** for a 4096 x 4096 layer, "1.30x faster than Marlin". **That figure is wrong**: it does not reproduce. Re-running the same benchmark harness on the very commit that recorded it gives 50.2 microseconds, and the harness today gives 50.0 microseconds against Marlin's 49.6, a ratio of **0.99**. The number was a measurement artefact of the development period that I cannot reconstruct exactly. Everything below has been re-measured today. The page you are reading replaces the old story ("from 53 to 38 microseconds") with the part that did survive: the diagnosis method and an ablation.
 

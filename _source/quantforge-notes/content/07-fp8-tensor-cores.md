@@ -3,7 +3,18 @@ title: FP8 tensor cores on a laptop GPU: twice the speed on paper, no speed-up i
 date: 2026-11-20
 order: 7
 summary: What the Ada FP8 tensor cores deliver for a bare GEMM, an FP8 W8A8 layer built on cuBLASLt, its quality, and why the whole-model prefill is not faster than fp16.
+tags: kernels, quantization
+stat: 2.00x
+stat_label: peak of INT8 Tensor Cores over fp16
 ---
+
+## TL;DR {#tldr}
+
+* **FP8 Tensor Cores** run a bare GEMM 1.9 to 2.1x faster, but the cuBLASLt W8A8 layer gave no model-level speed-up.
+* **The compiler's INT8 and W4A8 kernels**, with quantisation fused into neighbouring ops, did speed up prefill over fp16.
+* **In vLLM**, one-copy W4A8 prefills at 1.12 to 1.15x of Marlin and decodes at 0.80 to 0.90x.
+* **A GPTQ W4A8 checkpoint** of Qwen2.5-3B: perplexity 12.54 (13.47 online), loads in 2 seconds.
+* This post is a log: later updates revise earlier conclusions.
 
 The [FP8 post](03-fp8-without-hardware.html) stored the *weights* in FP8 and still multiplied in fp16. The GeForce RTX 40 series has tensor cores that multiply FP8 operands directly, so a natural next step is **W8A8**: quantise the activations to FP8 too and run the GEMM on those cores. This post is the feasibility study and its (negative) result.
 

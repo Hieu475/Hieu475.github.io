@@ -13,6 +13,7 @@ import json
 import os
 import re
 import shutil
+import sys
 from pathlib import Path
 
 import markdown
@@ -28,11 +29,18 @@ def _fmt(v, decimals):
 
 
 UI = {
-    "en": {"posts": "Posts", "about": "About", "contents": "Contents", "table": "Table view", "marlin": "Marlin = 1.0",
-           "other": "Tiếng Việt", "lang": "en", "docs": "Docs", "related": "Related posts", "prev": "Previous", "next": "Next", "source": "From", "pages": "Documentation"},
-    "vi": {"posts": "Bài viết", "about": "Giới thiệu", "contents": "Mục lục", "table": "Xem dạng bảng", "marlin": "Marlin = 1.0",
-           "other": "English", "lang": "vi", "docs": "Tài liệu (EN)", "related": "Bài blog liên quan", "prev": "Trước", "next": "Tiếp", "source": "Từ", "pages": "Tài liệu"},
+    "en": {"posts": "Blog", "about": "About", "contents": "Table of Contents", "table": "Table view", "marlin": "Marlin = 1.0",
+           "other": "Tiếng Việt", "lang": "en", "docs": "Docs", "related": "Related Posts", "older": "Older", "newer": "Newer",
+           "source": "From", "pages": "Documentation", "read": "{} min read", "featured": "Featured", "figure": "Figure",
+           "search": "Search posts (press /)", "all": "All", "none": "No post matches.", "md": "View Markdown Source",
+           "copy": "Copy link", "theme": "Theme"},
+    "vi": {"posts": "Blog", "about": "Giới thiệu", "contents": "Mục lục", "table": "Xem dạng bảng", "marlin": "Marlin = 1.0",
+           "other": "English", "lang": "vi", "docs": "Docs (EN)", "related": "Bài liên quan", "older": "Bài cũ hơn", "newer": "Bài mới hơn",
+           "source": "Từ", "pages": "Tài liệu", "read": "{} phút đọc", "featured": "Nổi bật", "figure": "Hình",
+           "search": "Tìm bài (nhấn /)", "all": "Tất cả", "none": "Không có bài nào khớp.", "md": "Xem Markdown gốc",
+           "copy": "Copy link", "theme": "Theme"},
 }
+MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 LANG = "en"
 
 
@@ -218,66 +226,162 @@ LAYOUT = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
 <meta name="description" content="{description}">
+<meta property="og:title" content="{title}">
+<meta property="og:description" content="{description}">
 <link rel="stylesheet" href="{assets}assets/style.css">
+<script>try {{ const t = localStorage.getItem("qf-theme"); if (t) document.documentElement.dataset.theme = t; }} catch (e) {{}}</script>
 </head>
 <body>
-<header class="top"><div class="wrap">
-  <a class="brand" href="{root}index.html">{site_title}</a>
-  <nav><a href="{home}">{t_posts}</a><a href="{docs}">{t_docs}</a><a href="{about}">{t_about}</a>{gh}<a class="langsw" href="{other_href}" hreflang="{other_lang}">{other}</a></nav>
+<header class="top"><div class="bar">
+    <a class="brand" href="{root}index.html">{site_title}</a>
+    <nav>
+        <a href="{home}">{t_posts}</a>
+        <a href="{docs}">{t_docs}</a>
+        <a href="{about}">{t_about}</a>
+        {gh}
+        <a class="pill" href="{other_href}" hreflang="{other_lang}">{other}</a>
+        <button type="button" class="pill themesw">{t_theme}</button>
+    </nav>
 </div></header>
 <main class="wrap">
 {content}
 </main>
 <footer><div class="wrap">{footer}</div></footer>
+<script src="{assets}assets/view.js"></script>
 </body>
 </html>
 """
 
 
 def page(title, description, content, root="", rel="index.html", other_href=None):
-    """root: relative path from this page to the site root; rel: this page's path inside its language folder."""
+    """root: relative path from this page to the root of its language; rel: this page's path inside that folder."""
     ui = UI[LANG]
     prefix = "" if LANG == "en" else "vi/"
-    other_prefix = "vi/" if LANG == "en" else ""
-    # page folder depth inside the language folder = rel.count("/"); root already includes the language folder level
     to_site_root = root if LANG == "en" else root + "../"
+    other_prefix = "vi/" if LANG == "en" else ""
     gh = f'<a href="{SITE["github_url"]}">GitHub</a>' if SITE.get("github_url") else ""
     S = SITE[LANG]
     return LAYOUT.format(title=html.escape(title), description=html.escape(description), content=content, root=root, lang=ui["lang"],
-                         site_title=html.escape(S["title"]), assets=to_site_root, gh=gh, footer=S["footer"], home=f"{root}index.html", about=f"{root}about.html",
-                         t_posts=ui["posts"], t_about=ui["about"], docs=f"{to_site_root}docs/index.html", t_docs=ui["docs"], other=ui["other"], other_lang=("vi" if LANG == "en" else "en"),
+                         site_title=html.escape(S["title"]), assets=to_site_root, gh=gh, footer=S["footer"], home=f"{root}index.html",
+                         about=f"{root}about.html", t_posts=ui["posts"], t_about=ui["about"], docs=f"{to_site_root}docs/index.html",
+                         t_docs=ui["docs"], t_theme=ui["theme"], other=ui["other"], other_lang=("vi" if LANG == "en" else "en"),
                          other_href=other_href or f"{to_site_root}{other_prefix}{rel}")
 
 
-def build_language(lang, out_dir, content_dir, root_to_site):
-    global LANG
-    LANG = lang
-    S = SITE[lang]
-    (out_dir / "posts").mkdir(parents=True, exist_ok=True)
+def fmt_date(iso):
+    y, m, d = iso.split("-")
+    if LANG == "vi":
+        return f"{d}/{m}/{y}"
+    return f"{MONTHS[int(m) - 1][:3]} {int(d)}, {y}"
+
+
+def read_minutes(body):
+    return max(1, round(len(body.split()) / 220))
+
+
+def meta_line(post):
+    return (f'<time datetime="{post["meta"]["date"]}">{fmt_date(post["meta"]["date"])}</time>'
+            f'<span class="dot">·</span>{UI[LANG]["read"].format(post["minutes"])}')
+
+
+def thumb(post, cls="thumb"):
+    """The picture of a post: its headline number on a colour field chosen by the first tag."""
+    m = post["meta"]
+    return (f'<div class="{cls} t-{post["tags"][0]}"><b>{html.escape(m["stat"])}</b>'
+            f'<span>{html.escape(m["stat_label"])}</span></div>')
+
+
+def card(post, root="", cls="card"):
+    m = post["meta"]
+    search = " ".join([m["title"], m["summary"], *post["tags"]]).lower()
+    badge = f'<span class="badge">{UI[LANG]["featured"]}</span>' if "featured" in cls else ""
+    return (f'<a class="{cls}" href="{root}posts/{post["slug"]}.html" data-tags="{" ".join(post["tags"])}" '
+            f'data-search="{html.escape(search)}">{thumb(post)}<div class="body">{badge}<h3>{html.escape(m["title"])}</h3>'
+            f'<p class="meta">{meta_line(post)}</p><p class="excerpt">{html.escape(m["summary"])}</p></div></a>')
+
+
+def number_figures(content):
+    n = 0
+
+    def sub(mo):
+        nonlocal n
+        n += 1
+        return f'{mo.group(0)}{UI[LANG]["figure"]} {n}: '
+    return re.sub(r'<div class="viz-title">', sub, content)
+
+
+def related_posts(post, posts):
+    others = [p for p in posts if p is not post]
+    others.sort(key=lambda p: (len(set(p["tags"]) & set(post["tags"])), p["order"]), reverse=True)
+    return others[:3]
+
+
+def article(post, posts, i, source_dir):
+    """posts is newest first, so posts[i + 1] is the older neighbour."""
+    ui = UI[LANG]
+    m = post["meta"]
+    content, toc = render(post["body"])
+    content = number_figures(content)
+    tags = "".join(f'<a class="tag" href="../index.html?tag={t}">#{t}</a>' for t in post["tags"])
+    older = posts[i + 1] if i + 1 < len(posts) else None
+    newer = posts[i - 1] if i else None
+
+    def nav(p, label, side):
+        if p is None:
+            return "<span></span>"
+        return f'<a class="{side}" href="{p["slug"]}.html"><small>{label}</small>{html.escape(p["meta"]["title"])}</a>'
+    source = f'{SITE["source_url"]}{source_dir}{post["slug"]}.md'
+    related = "".join(card(p, "../", "card small") for p in related_posts(post, posts))
+    return (f'<article class="post"><p class="crumb"><a href="../index.html">{ui["posts"]}</a></p>'
+            f'<h1>{html.escape(m["title"])}</h1><p class="meta">{meta_line(post)}</p>'
+            f'<p class="byline">{html.escape(SITE["author"])}</p><p class="tags">{tags}</p>'
+            f'<figure class="hero">{thumb(post, "thumb wide")}<figcaption>{html.escape(m["summary"])}</figcaption></figure>'
+            f'<details class="toc" open><summary>{ui["contents"]}</summary>{toc}</details>{content}'
+            f'<p class="actions"><button type="button" class="pill copylink">{ui["copy"]}</button>'
+            f'<a href="{source}">{ui["md"]}</a></p>'
+            f'<div class="pager">{nav(older, ui["older"], "older")}{nav(newer, ui["newer"], "newer")}</div></article>'
+            f'<section class="related"><h2>{ui["related"]}</h2><div class="grid">{related}</div></section>')
+
+
+def load_posts(content_dir):
+    """The posts of one language, newest first."""
     posts = []
-    for path in sorted(content_dir.glob("*.md")):
+    for path in content_dir.glob("*.md"):
         if path.stem == "about":
             continue
         meta, body = parse(path)
-        content, toc = render(body)
-        posts.append((int(meta.get("order", 99)), path.stem, meta))
-        article = (f'<article class="post"><p class="meta">{html.escape(meta["date"])} &middot; {html.escape(SITE["author"])}</p>'
-                   f'<h1>{html.escape(meta["title"])}</h1><p class="lede">{html.escape(meta["summary"])}</p>'
-                   f'<details class="toc"><summary>{UI[lang]["contents"]}</summary>{toc}</details>{content}</article>')
-        (out_dir / "posts" / f"{path.stem}.html").write_text(
-            page(meta["title"] + " - " + S["title"], meta["summary"], article, "../", f"posts/{path.stem}.html"))
-    posts.sort()
-    items = "".join(
-        f'<li><a href="posts/{slug}.html"><span class="pt">{html.escape(m["title"])}</span></a>'
-        f'<span class="pd">{html.escape(m["date"])}</span><p>{html.escape(m["summary"])}</p></li>' for _, slug, m in posts)
-    intro_path = content_dir / "index_intro.txt"
-    intro, _ = render(intro_path.read_text()) if intro_path.exists() else ("", "")
-    index = f'<section class="intro">{intro}</section><h2 class="sec">{UI[lang]["posts"]}</h2><ol class="posts">{items}</ol>'
+        posts.append({"slug": path.stem, "meta": meta, "body": body, "order": int(meta.get("order", 99)),
+                      "tags": [t.strip() for t in meta["tags"].split(",")], "minutes": read_minutes(body)})
+    posts.sort(key=lambda p: (p["meta"]["date"], p["order"]), reverse=True)
+    return posts
+
+
+def build_language(lang, out_dir, content_dir):
+    global LANG
+    LANG = lang
+    ui = UI[lang]
+    S = SITE[lang]
+    source_dir = "content/" if lang == "en" else "content/vi/"
+    (out_dir / "posts").mkdir(parents=True, exist_ok=True)
+    posts = load_posts(content_dir)
+    for i, post in enumerate(posts):
+        (out_dir / "posts" / f'{post["slug"]}.html').write_text(
+            page(post["meta"]["title"] + " - " + S["title"], post["meta"]["summary"], article(post, posts, i, source_dir),
+                 "../", f'posts/{post["slug"]}.html'))
+    tags = sorted({t for p in posts for t in p["tags"]})
+    chips = f'<button type="button" class="tag on" data-tag="">{ui["all"]}</button>'
+    chips += "".join(f'<button type="button" class="tag" data-tag="{t}">#{t}</button>' for t in tags)
+    cards = card(posts[0], "", "card featured") + '<div class="grid">' + "".join(card(p) for p in posts[1:]) + "</div>"
+    index = (f'<section class="intro"><h1>Blog</h1><p>{html.escape(S["tagline"])}</p></section>'
+             f'<div class="filters"><input type="search" id="q" placeholder="{ui["search"]}" aria-label="{ui["search"]}">'
+             f'<div class="chips">{chips}</div></div><section class="list">{cards}<p class="none" hidden>{ui["none"]}</p></section>')
     (out_dir / "index.html").write_text(page(S["title"], S["tagline"], index, "", "index.html"))
     meta, body = parse(content_dir / "about.md")
     content, _ = render(body)
+    intro, _ = render((content_dir / "index_intro.txt").read_text())
     (out_dir / "about.html").write_text(page(meta["title"] + " - " + S["title"], S["tagline"],
-                                            f'<article class="post"><h1>{html.escape(meta["title"])}</h1>{content}</article>', "", "about.html"))
+                                            f'<article class="post"><h1>{html.escape(meta["title"])}</h1>{intro}{content}</article>',
+                                            "", "about.html"))
     return len(posts)
 
 
@@ -409,12 +513,15 @@ def main():
         shutil.rmtree(OUT)
     OUT.mkdir(parents=True)
     shutil.copytree(ROOT / "assets", OUT / "assets")
-    n_en = build_language("en", OUT, ROOT / "content", "")
-    n_vi = build_language("vi", OUT / "vi", ROOT / "content" / "vi", "../")
-    post_titles = {p.stem: parse(p)[0]["title"] for p in (ROOT / "content").glob("*.md") if p.stem != "about"}
+    n_en = build_language("en", OUT, ROOT / "content")
+    n_vi = build_language("vi", OUT / "vi", ROOT / "content" / "vi")
+    post_titles = {p["slug"]: p["meta"]["title"] for p in load_posts(ROOT / "content")}
     n_docs = build_docs(post_titles)
     (OUT / ".nojekyll").write_text("")
     print(f"built {n_en} English + {n_vi} Vietnamese posts + {n_docs} docs pages -> {OUT}")
+    if "--publish" in sys.argv:
+        shutil.copytree(OUT, ROOT.parents[1], dirs_exist_ok=True)
+        print(f"copied over {ROOT.parents[1]}")
 
 
 if __name__ == "__main__":

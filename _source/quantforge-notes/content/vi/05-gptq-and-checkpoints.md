@@ -3,7 +3,17 @@ title: Chất lượng 4-bit tốt hơn với GPTQ, nạp checkpoint AWQ / GPTQ 
 date: 2026-11-20
 order: 5
 summary: INT4 round-to-nearest mất 2 đến 4 điểm perplexity. Một bản GPTQ lấy lại 47 đến 60 phần trăm, sau một câu chuyện gỡ lỗi về massive activation từng làm nó tệ hơn RTN trên Llama. Checkpoint AWQ, GPTQ (cả act-order) và FP8 thật được nạp và kiểm chứng.
+tags: quantization
+stat: 47–60%
+stat_label: phần mất do round-to-nearest được GPTQ lấy lại
 ---
+
+## TL;DR {#tldr}
+
+* **GPTQ lấy lại 47 đến 60 phần trăm** perplexity mà INT4 round-to-nearest làm mất.
+* **Cap token norm bằng 10 trong Hessian** xử lý được các window hỏng nặng hiếm gặp do massive activation.
+* **Checkpoint AWQ, GPTQ và FP8 thật** nạp được và khớp với bản dense tương ứng.
+* **Bài học:** perplexity trung bình có thể che lỗi; phải xem window tệ nhất.
 
 Kernel nhanh chỉ là một nửa câu chuyện lượng tử hóa: nửa kia là weight 4 bit mất bao nhiêu chất lượng. Vì vậy thư viện có hai cách có được weight, một quantiser round-to-nearest một dòng và một quantiser có hiệu chỉnh, và nó có thể nạp checkpoint do các công cụ khác tạo ra.
 

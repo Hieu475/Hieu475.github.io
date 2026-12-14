@@ -3,7 +3,17 @@ title: Mixture-of-experts as one kernel launch, a prefill gap nobody had measure
 date: 2026-11-23
 order: 10
 summary: Grouped W4A16 GEMMs through two compiler passes (the expert of each row block read from a device array, no host synchronisation), the first end-to-end MoE numbers, a prefill that ran at 0.58 of Marlin MoE until two fixes, and a diagnosis that chased a gap that was really the KV cache.
+tags: vllm, compiler
+stat: 0.93–0.96x
+stat_label: of Marlin MoE, decode on OLMoE
 ---
+
+## TL;DR {#tldr}
+
+* **All experts of a layer run in one launch** through two compiler passes, with no host synchronisation.
+* **Decode:** 0.93 to 0.96x of vLLM's Marlin MoE at 1 to 32 requests.
+* **Prefill:** fixed from 0.58x to 0.88x.
+* **An earlier 0.66x was an artifact** of a buffer taken out of the KV cache.
 
 A mixture-of-experts layer is many small GEMMs with the same shape and different weights. Launching one kernel per expert wastes the GPU and synchronises the host, and a CUDA graph needs static shapes; the way out is to sort the rows by expert, pad them to the row tile and run **one** kernel whose `grid.z` is a list of row-block problems.
 

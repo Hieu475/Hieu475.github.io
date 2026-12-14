@@ -3,7 +3,17 @@ title: Mixture-of-experts thành một lần launch kernel, một khoảng trố
 date: 2026-11-23
 order: 10
 summary: GEMM W4A16 theo nhóm qua hai pass của compiler (expert của mỗi khối hàng đọc từ mảng trên device, không đồng bộ với host), các số MoE đầu-cuối đầu tiên, prefill chỉ đạt 0,58 của Marlin MoE cho đến khi có hai bản sửa, và một chẩn đoán đuổi theo khoảng trống mà thực ra là KV cache.
+tags: vllm, compiler
+stat: 0,93–0,96x
+stat_label: so với Marlin MoE, decode trên OLMoE
 ---
+
+## TL;DR {#tldr}
+
+* **Mọi expert của một layer chạy trong một lần launch** nhờ hai pass của compiler, không đồng bộ với host.
+* **Decode:** 0,93 đến 0,96x Marlin MoE của vLLM ở 1 đến 32 request.
+* **Prefill:** sửa từ 0,58x lên 0,88x.
+* **Con số 0,66x trước đó là artifact** do một buffer chiếm chỗ của KV cache.
 
 Một layer mixture-of-experts là nhiều GEMM nhỏ cùng shape, khác weight. Launch một kernel cho mỗi expert làm phí GPU và buộc đồng bộ với host, mà CUDA graph cần shape tĩnh; lối ra là sắp các hàng theo expert, đệm đến cỡ tile hàng và chạy **một** kernel có `grid.z` là danh sách các bài toán khối hàng.
 

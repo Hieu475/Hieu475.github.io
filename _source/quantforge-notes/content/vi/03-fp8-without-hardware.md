@@ -3,7 +3,16 @@ title: Dequantise weight FP8 (E4M3) không cần phần cứng hỗ trợ: một
 date: 2026-11-20
 order: 3
 summary: Thêm weight FP8 vào compiler dù backend NVPTX của LLVM 18 không có kiểu FP8 như thế nào, vì sao phép chuyển đổi là chính xác, cách vector hóa, và nó tốn gì.
+tags: quantization, compiler
+stat: 254/254
+stat_label: byte FP8 khác NaN được chuyển chính xác
 ---
+
+## TL;DR {#tldr}
+
+* **Đặt byte E4M3 vào đúng vị trí bit của f16** cho giá trị bằng chính xác 2^-8 lần giá trị FP8, nên chỉ cần phép số nguyên.
+* **Đã kiểm trên cả 256 byte**; dạng packed `f16x2` giống từng bit với dạng scalar.
+* **Tốc độ ngang INT8** (165 tok/s trên Qwen2.5-0.5B); muốn nhanh vẫn dùng INT4.
 
 FP8 là định dạng weight 8 bit phổ biến còn lại. **E4M3** có 1 bit dấu, 4 bit mũ (bias 7) và 3 bit mantissa, độ lớn tối đa 448, không có vô cực, và chỉ một mã hóa NaN (`0x7F` và `0xFF`). Nó giữ độ chính xác tương đối trên các độ lớn khác nhau, phù hợp với weight hơn lưới INT8 đều khi các giá trị trải rộng.
 

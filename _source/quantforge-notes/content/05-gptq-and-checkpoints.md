@@ -3,7 +3,17 @@ title: Better 4-bit quality with GPTQ, loading real AWQ / GPTQ checkpoints, and 
 date: 2026-11-20
 order: 5
 summary: Round-to-nearest INT4 costs 2 to 4 perplexity points. A GPTQ implementation recovers 47 to 60 percent of that, after a debugging story about massive activations that made it worse than RTN on Llama. Real AWQ, GPTQ (including act-order) and FP8 checkpoints are loaded and verified.
+tags: quantization
+stat: 47–60%
+stat_label: of the round-to-nearest loss recovered by GPTQ
 ---
+
+## TL;DR {#tldr}
+
+* **GPTQ recovers 47 to 60 percent** of the perplexity that round-to-nearest INT4 loses.
+* **A token-norm cap of 10 in the Hessian** fixes the rare catastrophic windows caused by massive activations.
+* **Real AWQ, GPTQ and FP8 checkpoints** load and match their dense twins.
+* **Lesson:** an average perplexity can hide failures; check the worst window.
 
 Fast kernels are only half of a quantisation story: the other half is how much quality the 4-bit weights lose. The library therefore has two ways to obtain weights, a one-line round-to-nearest quantiser and a calibrated one, and it can load checkpoints produced by other tools.
 

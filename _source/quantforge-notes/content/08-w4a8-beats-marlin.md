@@ -3,7 +3,17 @@ title: Faster than Marlin only on the INT8 tensor cores: what W4A16 could not do
 date: 2026-11-23
 order: 8
 summary: The exact-numerics W4A16 path stays at 0.8 to 0.94 of Marlin from 32 requests up, whatever I tried; an INT4-weight, INT8-activation kernel with measured schedules passes Marlin from about 128 concurrent requests. The negative results, and three benchmarking traps that cost days.
+tags: vllm, kernels
+stat: 1.16x
+stat_label: of Marlin at 256 requests with W4A8
 ---
+
+## TL;DR {#tldr}
+
+* **Exact-numerics W4A16** stays at 0.80 to 0.94x of Marlin whatever was tried.
+* **W4A8** (INT4 weights, INT8 activations) passes Marlin from about 128 concurrent requests, up to 1.16x.
+* **It is not the same arithmetic** as Marlin: activations are quantised to INT8.
+* **Three measurement traps:** L2 flush by writing, torch's default dtype in vLLM, KV cache size.
 
 The [vLLM post](06-inside-vllm.html) ended with a gap: at 32 to 256 concurrent requests the generated W4A16 kernel is slower than Marlin. This post is what happened to that gap since: a list of things that did not close it, one thing that did (by changing the arithmetic, not the schedule), and the mistakes in the measurements on the way.
 

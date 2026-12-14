@@ -3,7 +3,17 @@ title: Vì sao batch 32 đến 256 chậm hơn Marlin? Một bài mổ xẻ vớ
 date: 2026-11-20
 order: 4
 summary: Profiling, ablation và một kernel kiểu Marlin viết tay để tìm ra điều gì giới hạn các kernel sinh ra ở batch cỡ vừa. Hầu hết giả thuyết đều sai, và các kết quả âm mới là phần hữu ích.
+tags: kernels, postmortem
+stat: 3%
+stat_label: là phần được lợi khi bỏ phần lớn lệnh dequantisation
 ---
+
+## TL;DR {#tldr}
+
+* **Vấn đề:** ở 32 đến 256 hàng, kernel sinh ra chỉ đạt 0,67 đến 0,87x Marlin.
+* **Không phải nguyên nhân:** tiling, độ song song, DRAM, Tensor Core bão hoà hay phép dequantisation.
+* **Prototype viết tay:** giữ B trong register được khoảng 13 phần trăm ở 64 hàng, không được gì ở 32.
+* **Kết luận:** phần còn lại nhiều khả năng là độ sâu tuning (register budget và scheduling).
 
 Bảng kernel trong [bài tổng quan](01-overview.html) có một vùng khó coi. Ở batch 1 đến 16 kernel sinh ra ngang Marlin; ở 512 hàng trở lên chúng đạt 85 phần trăm; nhưng ở **32, 64, 128 và 256 hàng chúng chỉ bằng 87, 67, 69 và 76 phần trăm Marlin**. Vùng này quan trọng trong thực tế: đó là thứ một server thấy khi có vài request đồng thời hoặc prompt ngắn. Bài này là cuộc điều tra. Kết luận không phải "đây là cách sửa"; nó là danh sách những thứ *không phải* nguyên nhân, kèm số đo.
 
