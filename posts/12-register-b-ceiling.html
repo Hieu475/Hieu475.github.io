@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Level with Marlin, and why it stops there: one register-B kernel, a planner that measures, and the ways my benchmarks lied - QuantForge Notes</title>
+<meta name="description" content="After replacing four decode and prefill kernels with one, QuantForge&#x27;s W4A16 GEMM runs at 1.00x of Marlin (geometric mean of 130 cells on an RTX 4050). Why it does not go further, two memory bugs, and six measurement mistakes.">
+<meta property="og:title" content="Level with Marlin, and why it stops there: one register-B kernel, a planner that measures, and the ways my benchmarks lied - QuantForge Notes">
+<meta property="og:description" content="After replacing four decode and prefill kernels with one, QuantForge&#x27;s W4A16 GEMM runs at 1.00x of Marlin (geometric mean of 130 cells on an RTX 4050). Why it does not go further, two memory bugs, and six measurement mistakes.">
+<link rel="stylesheet" href="../assets/style.css">
+<script>try { const t = localStorage.getItem("qf-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+</head>
+<body>
+<header class="top"><div class="bar">
+    <a class="brand" href="../index.html">QuantForge Notes</a>
+    <nav>
+        <a href="../index.html">Blog</a>
+        <a href="../docs/index.html">Docs</a>
+        <a href="../about.html">About</a>
+        <a href="https://github.com/Hieu475">GitHub</a>
+        <a class="pill" href="../vi/posts/12-register-b-ceiling.html" hreflang="vi">Tiếng Việt</a>
+        <button type="button" class="pill themesw">Theme</button>
+    </nav>
+</div></header>
+<main class="wrap">
+<article class="post"><p class="crumb"><a href="../index.html">Blog</a></p><h1>Level with Marlin, and why it stops there: one register-B kernel, a planner that measures, and the ways my benchmarks lied</h1><p class="meta"><time datetime="2026-12-14">Dec 14, 2026</time><span class="dot">·</span>4 min read</p><p class="byline">Hieu475</p><p class="tags"><a class="tag" href="../index.html?tag=kernels">#kernels</a><a class="tag" href="../index.html?tag=vllm">#vllm</a></p><figure class="hero"><div class="thumb wide t-kernels"><b>1.00x</b><span>of Marlin, geometric mean of 130 kernel cells, RTX 4050</span></div><figcaption>After replacing four decode and prefill kernels with one, QuantForge&#x27;s W4A16 GEMM runs at 1.00x of Marlin (geometric mean of 130 cells on an RTX 4050). Why it does not go further, two memory bugs, and six measurement mistakes.</figcaption></figure><details class="toc" open><summary>Table of Contents</summary><div class="toc">
+<ul>
+<li><a href="#tldr">TL;DR</a></li>
+<li><a href="#kernel">One kernel</a></li>
+<li><a href="#numbers">Where the numbers land</a></li>
+<li><a href="#ceiling">Why it stops there</a></li>
+<li><a href="#memory">Two memory bugs</a></li>
+<li><a href="#benchmarks">How the measurements lied</a></li>
+<li><a href="#negative">What did not work</a></li>
+<li><a href="#different">What would be different?</a></li>
+</ul>
+</div>
+</details><h2 id="tldr">TL;DR<a class="headerlink" href="#tldr" title="Permanent link">#</a></h2>
+<ul>
+<li><strong>One hand-written kernel</strong> now covers every row count, and a planner measures its configuration per layer shape.</li>
+<li><strong>Kernel level, RTX 4050 Laptop:</strong> 1.00x of Marlin and 0.98x of Humming over 130 cells (10 layer shapes, 1 to 4096 rows). The worst cell is 0.81x.</li>
+<li><strong>In vLLM (Qwen2.5-1.5B):</strong> 0.99x to 1.00x of Marlin at 1 and 64 requests, 0.95x to 0.96x at 128 and 256.</li>
+<li><strong>This is the ceiling</strong> of doing the same arithmetic on the same weights.</li>
+<li><strong>Status:</strong> these results come from the 0.8.0 development branch, which is not released yet. Nothing here was measured on the RTX 3090.</li>
+</ul>
+<h2 id="kernel">One kernel<a class="headerlink" href="#kernel" title="Permanent link">#</a></h2>
+<p>The previous version had four register-B kernels for different row counts. They used 226 to 249 of the 255 registers and issued about twice Marlin's instructions. One kernel replaced them. The change that paid most afterwards was small: fetching weights four steps ahead instead of two.</p>
+
+<p>How to split K and how many rows a block holds depend on the layer shape too much for a rule, so both are measured on the layer's own weights and cached. The last change splits only the tiles of the final, partly filled wave: 2 to 3 % at 256 to 1024 rows on shapes with few output columns, nothing on wide ones.</p>
+
+<h2 id="numbers">Where the numbers land<a class="headerlink" href="#numbers" title="Permanent link">#</a></h2>
+<table>
+<thead><tr><th>rows</th><th>1 to 32</th><th>48 to 256</th><th>512 to 1024</th><th>2048 to 4096</th><th>all</th></tr></thead>
+<tbody>
+<tr><td>vs Marlin, geometric mean</td><td>1.01</td><td>1.02</td><td>0.97</td><td>0.96</td><td>1.00</td></tr>
+<tr><td>worst cell</td><td>0.93</td><td>0.87</td><td>0.94</td><td>0.81</td><td>0.81</td></tr>
+<tr><td>vs Humming, geometric mean</td><td>0.99</td><td>1.01</td><td>0.95</td><td>0.91</td><td>0.98</td></tr>
+</tbody></table>
+
+<p>Time of the other library divided by ours, above 1 means QuantForge is faster. Cold weights, CUDA graph replays, median of three interleaved rounds. The layer shapes are those of the Qwen2.5-1.5B and 3B-class models.</p>
+
+<p>Tokens per second in vLLM, Qwen2.5-1.5B GPTQ, both measured in one session:</p>
+
+<table>
+<thead><tr><th>requests</th><th>1</th><th>64</th><th>128</th><th>256</th></tr></thead>
+<tbody>
+<tr><td>Marlin</td><td>142</td><td>5769</td><td>7103</td><td>7694</td></tr>
+<tr><td>QuantForge</td><td>141</td><td>5795</td><td>6798</td><td>7319</td></tr>
+</tbody></table>
+
+<h2 id="ceiling">Why it stops there<a class="headerlink" href="#ceiling" title="Permanent link">#</a></h2>
+<p>Same weight format and same <code>mma.m16n8k16</code> instruction means the same two bills.</p>
+
+<ul>
+<li><strong>Few rows: reading the weights.</strong> At one row of 8192 x 3072 both take about 75 us, almost all of it reading weights from DRAM.</li>
+<li><strong>Many rows: the Tensor Cores.</strong> At 1024 rows of the same shape Marlin reaches 44 to 46 TFLOP/s and QuantForge about 43. The measured peak of fp16 <code>mma.sync</code> on this GPU is 44 to 45.</li>
+</ul>
+<p>In between, the differences come from how work fills the SMs, not from instruction count. On one shape (8960 x 1536) a configuration running 34 % fewer instructions was slower, and I still cannot explain what limits it.</p>
+
+<h2 id="memory">Two memory bugs<a class="headerlink" href="#memory" title="Permanent link">#</a></h2>
+<p><strong>The planner ate the KV cache.</strong> It flushes L2 with a 256 MiB buffer that was never freed. vLLM sizes its KV cache from the free memory after loading, so a first start had 46,432 tokens instead of 56,256. I first blamed another process, which was wrong.</p>
+
+<p><strong>Out of memory from fragmentation.</strong> Llama-3.2-3B on 6 GB sometimes ran out of memory although its live tensors equal Marlin's (4086 against 4085 MiB). Loading left about 900 MiB reserved and unusable in 177 segments, the largest hole 126 MiB. One <code>torch.cuda.empty_cache()</code> before repacking each layer leaves 237 MiB free where there were 37 or none: 30 of 30 starts passed. Compare <code>reserved</code>, not only <code>allocated</code>.</p>
+
+<h2 id="benchmarks">How the measurements lied<a class="headerlink" href="#benchmarks" title="Permanent link">#</a></h2>
+<ol>
+<li><strong>Flushing L2 by writing</strong> leaves dirty lines whose write-back slows the next kernel. Flush by reading.</li>
+<li><strong>The first timing after warm-up</strong> can be 20 % slow. Whoever is always measured first always loses. Discard it, alternate the order, run an A/A check.</li>
+<li><strong>A stale plan cache</strong> hid an improvement: a cell read 0.79x that a fresh plan ran at 0.995x.</li>
+<li><strong>Too few samples in the last pick.</strong> As the GPU warmed, the planner chose 48-row blocks for one shape (0.77x instead of 0.965x). Four interleaved rounds and the median fixed it.</li>
+<li><strong>Numbers from two sessions do not compare.</strong> Marlin itself moved by 4 % at 256 requests.</li>
+<li><strong>A tokens-per-second gap may be the KV cache</strong>, not the kernel. Check the token counts and preemption first.</li>
+</ol>
+<h2 id="negative">What did not work<a class="headerlink" href="#negative" title="Permanent link">#</a></h2>
+<ul>
+<li>Entropy coding the INT4 weights: up to 13 % fewer bytes in theory, 3.6 to 4.3 times slower in practice.</li>
+<li>3-bit gate and up layers: 3 to 8 % more tokens per second at 1 to 32 requests, perplexity from 12.61 to 13.85.</li>
+<li>A 96-row block: spills and runs 1.5 times slower.</li>
+<li>Trimming instructions on the long, narrow layer: fewer instructions, not faster.</li>
+</ul>
+<h2 id="different">What would be different?<a class="headerlink" href="#different" title="Permanent link">#</a></h2>
+<p>I wanted something that sets this apart from Marlin and checked three ideas before building them. vLLM's Humming already generates kernels just in time for many formats. Hadamard rotation for W4A8 is supported across Humming, vLLM and llm-compressor (read from the installed code, not run side by side). That rotation can hurt at the down projection with massive activations is published (SignRot, arXiv 2611.16502). So this project's value is the complete path from compiler to serving and what measuring it taught, not a speed record.</p><p class="actions"><button type="button" class="pill copylink">Copy link</button><a href="https://github.com/Hieu475/Hieu475.github.io/blob/main/_source/quantforge-notes/content/12-register-b-ceiling.md">View Markdown Source</a></p><div class="pager"><a class="older" href="11-register-b-decode.html"><small>Older</small>Keeping the weights in registers: decode on par with Marlin at 1 to 8 requests, and a bug that only existed inside vLLM</a><span></span></div></article><section class="related"><h2>Related Posts</h2><div class="grid"><a class="card small" href="../posts/11-register-b-decode.html" data-tags="vllm kernels" data-search="keeping the weights in registers: decode on par with marlin at 1 to 8 requests, and a bug that only existed inside vllm a hand-written decode kernel that dequantises straight into the tensor-core operands, its numbers on an rtx 4050 and an rtx 3090, garbage tokens caused by a buffer born inside a cuda graph capture, and what the speed costs in memory. vllm kernels"><div class="thumb t-vllm"><b>1.0x</b><span>of Marlin at 1 to 8 requests, RTX 3090</span></div><div class="body"><h3>Keeping the weights in registers: decode on par with Marlin at 1 to 8 requests, and a bug that only existed inside vLLM</h3><p class="meta"><time datetime="2026-12-07">Dec 7, 2026</time><span class="dot">·</span>3 min read</p><p class="excerpt">A hand-written decode kernel that dequantises straight into the tensor-core operands, its numbers on an RTX 4050 and an RTX 3090, garbage tokens caused by a buffer born inside a CUDA graph capture, and what the speed costs in memory.</p></div></a><a class="card small" href="../posts/08-w4a8-beats-marlin.html" data-tags="vllm kernels" data-search="faster than marlin only on the int8 tensor cores: what w4a16 could not do and what w4a8 took the exact-numerics w4a16 path stays at 0.8 to 0.94 of marlin from 32 requests up, whatever i tried; an int4-weight, int8-activation kernel with measured schedules passes marlin from about 128 concurrent requests. the negative results, and three benchmarking traps that cost days. vllm kernels"><div class="thumb t-vllm"><b>1.16x</b><span>of Marlin at 256 requests with W4A8</span></div><div class="body"><h3>Faster than Marlin only on the INT8 tensor cores: what W4A16 could not do and what W4A8 took</h3><p class="meta"><time datetime="2026-11-23">Nov 23, 2026</time><span class="dot">·</span>5 min read</p><p class="excerpt">The exact-numerics W4A16 path stays at 0.8 to 0.94 of Marlin from 32 requests up, whatever I tried; an INT4-weight, INT8-activation kernel with measured schedules passes Marlin from about 128 concurrent requests. The negative results, and three benchmarking traps that cost days.</p></div></a><a class="card small" href="../posts/06-inside-vllm.html" data-tags="vllm kernels" data-search="quantforge inside vllm: a fair end-to-end comparison, and where the 20 to 30 percent went a vllm quantization plugin that runs the generated kernels in a real serving engine, the throughput against marlin at 1 to 64 concurrent requests, and how a per-layer diagnosis led to k-folding and shape-aware default schedules (70-80 percent of marlin to 73-88 percent). vllm kernels"><div class="thumb t-vllm"><b>0.81–0.95x</b><span>of Marlin, decode throughput in vLLM</span></div><div class="body"><h3>QuantForge inside vLLM: a fair end-to-end comparison, and where the 20 to 30 percent went</h3><p class="meta"><time datetime="2026-11-20">Nov 20, 2026</time><span class="dot">·</span>17 min read</p><p class="excerpt">A vLLM quantization plugin that runs the generated kernels in a real serving engine, the throughput against Marlin at 1 to 64 concurrent requests, and how a per-layer diagnosis led to K-folding and shape-aware default schedules (70-80 percent of Marlin to 73-88 percent).</p></div></a></div></section>
+</main>
+<footer><div class="wrap">QuantForge is open source under the Apache License 2.0 with LLVM Exceptions. Measurements: an RTX 4050 Laptop GPU (sm_89, 6 GB) and an RTX 3090 (sm_86, 24 GB).</div></footer>
+<script src="../assets/view.js"></script>
+</body>
+</html>

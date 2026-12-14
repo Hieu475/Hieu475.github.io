@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ngang Marlin, và vì sao dừng ở đó: một kernel register-B, một planner biết đo, và những lần benchmark đánh lừa tôi - QuantForge Notes</title>
+<meta name="description" content="Sau khi gộp bốn kernel decode và prefill thành một, GEMM W4A16 của QuantForge đạt 1,00x so với Marlin (geomean 130 ô trên RTX 4050). Vì sao không đi xa hơn, hai lỗi bộ nhớ, và sáu lỗi đo đạc.">
+<meta property="og:title" content="Ngang Marlin, và vì sao dừng ở đó: một kernel register-B, một planner biết đo, và những lần benchmark đánh lừa tôi - QuantForge Notes">
+<meta property="og:description" content="Sau khi gộp bốn kernel decode và prefill thành một, GEMM W4A16 của QuantForge đạt 1,00x so với Marlin (geomean 130 ô trên RTX 4050). Vì sao không đi xa hơn, hai lỗi bộ nhớ, và sáu lỗi đo đạc.">
+<link rel="stylesheet" href="../../assets/style.css">
+<script>try { const t = localStorage.getItem("qf-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+</head>
+<body>
+<header class="top"><div class="bar">
+    <a class="brand" href="../index.html">QuantForge Notes</a>
+    <nav>
+        <a href="../index.html">Blog</a>
+        <a href="../../docs/index.html">Docs (EN)</a>
+        <a href="../about.html">Giới thiệu</a>
+        <a href="https://github.com/Hieu475">GitHub</a>
+        <a class="pill" href="../../posts/12-register-b-ceiling.html" hreflang="en">English</a>
+        <button type="button" class="pill themesw">Theme</button>
+    </nav>
+</div></header>
+<main class="wrap">
+<article class="post"><p class="crumb"><a href="../index.html">Blog</a></p><h1>Ngang Marlin, và vì sao dừng ở đó: một kernel register-B, một planner biết đo, và những lần benchmark đánh lừa tôi</h1><p class="meta"><time datetime="2026-12-14">14/12/2026</time><span class="dot">·</span>4 phút đọc</p><p class="byline">Hieu475</p><p class="tags"><a class="tag" href="../index.html?tag=kernels">#kernels</a><a class="tag" href="../index.html?tag=vllm">#vllm</a></p><figure class="hero"><div class="thumb wide t-kernels"><b>1,00x</b><span>so với Marlin, geomean 130 ô kernel, RTX 4050</span></div><figcaption>Sau khi gộp bốn kernel decode và prefill thành một, GEMM W4A16 của QuantForge đạt 1,00x so với Marlin (geomean 130 ô trên RTX 4050). Vì sao không đi xa hơn, hai lỗi bộ nhớ, và sáu lỗi đo đạc.</figcaption></figure><details class="toc" open><summary>Mục lục</summary><div class="toc">
+<ul>
+<li><a href="#tldr">TL;DR</a></li>
+<li><a href="#kernel">Một kernel</a></li>
+<li><a href="#numbers">Con số</a></li>
+<li><a href="#ceiling">Vì sao dừng ở đó</a></li>
+<li><a href="#memory">Hai lỗi bộ nhớ</a></li>
+<li><a href="#benchmarks">Phép đo đã đánh lừa thế nào</a></li>
+<li><a href="#negative">Những gì không hiệu quả</a></li>
+<li><a href="#different">Vậy khác biệt ở đâu?</a></li>
+</ul>
+</div>
+</details><h2 id="tldr">TL;DR<a class="headerlink" href="#tldr" title="Permanent link">#</a></h2>
+<ul>
+<li><strong>Một kernel viết tay</strong> phục vụ mọi số hàng, và planner đo cấu hình của nó theo từng shape.</li>
+<li><strong>Mức kernel, RTX 4050 Laptop:</strong> 1,00x so với Marlin và 0,98x so với Humming trên 130 ô (10 layer shape, 1 đến 4096 hàng). Ô yếu nhất 0,81x.</li>
+<li><strong>Trong vLLM (Qwen2.5-1.5B):</strong> 0,99x đến 1,00x so với Marlin ở 1 và 64 request, 0,95x đến 0,96x ở 128 và 256.</li>
+<li><strong>Đây là trần</strong> khi làm cùng một phép tính trên cùng trọng số.</li>
+<li><strong>Trạng thái:</strong> kết quả lấy từ nhánh phát triển 0.8.0, chưa phát hành. Chưa đo gì trên RTX 3090.</li>
+</ul>
+<h2 id="kernel">Một kernel<a class="headerlink" href="#kernel" title="Permanent link">#</a></h2>
+<p>Bản trước có bốn kernel register-B cho các số hàng khác nhau. Chúng dùng 226 đến 249 trong 255 thanh ghi và phát khoảng gấp đôi số lệnh của Marlin. Một kernel đã thay cả bốn. Thay đổi có lợi nhất sau đó rất nhỏ: nạp trước weight bốn bước thay vì hai.</p>
+
+<p>Cách chia K và số hàng của một block phụ thuộc shape quá nhiều để đặt thành quy tắc, nên cả hai được đo trên chính trọng số của layer rồi cache. Thay đổi mới nhất chỉ tách những tile của wave cuối, chưa đầy: được 2 đến 3 % ở 256 đến 1024 hàng trên shape ít cột output, không được gì trên shape rộng.</p>
+
+<h2 id="numbers">Con số<a class="headerlink" href="#numbers" title="Permanent link">#</a></h2>
+<table>
+<thead><tr><th>số hàng</th><th>1 đến 32</th><th>48 đến 256</th><th>512 đến 1024</th><th>2048 đến 4096</th><th>tất cả</th></tr></thead>
+<tbody>
+<tr><td>so Marlin, geomean</td><td>1,01</td><td>1,02</td><td>0,97</td><td>0,96</td><td>1,00</td></tr>
+<tr><td>ô yếu nhất</td><td>0,93</td><td>0,87</td><td>0,94</td><td>0,81</td><td>0,81</td></tr>
+<tr><td>so Humming, geomean</td><td>0,99</td><td>1,01</td><td>0,95</td><td>0,91</td><td>0,98</td></tr>
+</tbody></table>
+
+<p>Thời gian của thư viện kia chia cho thời gian của QuantForge, trên 1 nghĩa là QuantForge nhanh hơn. Weight lạnh, chạy lại CUDA graph, trung vị của ba vòng xen kẽ. Các layer shape là của Qwen2.5-1.5B và các model cỡ 3B.</p>
+
+<p>Token/giây trong vLLM, Qwen2.5-1.5B GPTQ, hai bên đo cùng một phiên:</p>
+
+<table>
+<thead><tr><th>request</th><th>1</th><th>64</th><th>128</th><th>256</th></tr></thead>
+<tbody>
+<tr><td>Marlin</td><td>142</td><td>5769</td><td>7103</td><td>7694</td></tr>
+<tr><td>QuantForge</td><td>141</td><td>5795</td><td>6798</td><td>7319</td></tr>
+</tbody></table>
+
+<h2 id="ceiling">Vì sao dừng ở đó<a class="headerlink" href="#ceiling" title="Permanent link">#</a></h2>
+<p>Cùng định dạng weight và cùng lệnh <code>mma.m16n8k16</code> thì phải trả cùng hai chi phí.</p>
+
+<ul>
+<li><strong>Ít hàng: đọc weight.</strong> Ở một hàng của 8192 x 3072, cả hai mất khoảng 75 us, gần như toàn bộ là đọc weight từ DRAM.</li>
+<li><strong>Nhiều hàng: Tensor Core.</strong> Ở 1024 hàng của cùng shape, Marlin đạt 44 đến 46 TFLOP/s và QuantForge khoảng 43. Đỉnh <code>mma.sync</code> fp16 đo được trên GPU này là 44 đến 45.</li>
+</ul>
+<p>Ở khoảng giữa, chênh lệch đến từ cách công việc lấp đầy các SM, không phải từ số lệnh. Trên một shape (8960 x 1536), cấu hình chạy ít hơn 34 % số lệnh lại chậm hơn, và tôi vẫn chưa giải thích được cái gì giới hạn nó.</p>
+
+<h2 id="memory">Hai lỗi bộ nhớ<a class="headerlink" href="#memory" title="Permanent link">#</a></h2>
+<p><strong>Planner ăn mất KV cache.</strong> Nó flush L2 bằng một buffer 256 MiB không bao giờ được giải phóng. vLLM tính KV cache từ bộ nhớ còn trống sau khi nạp, nên lần khởi động đầu chỉ có 46.432 token thay vì 56.256. Lúc đầu tôi đổ cho một tiến trình khác, và đã sai.</p>
+
+<p><strong>OOM do phân mảnh.</strong> Llama-3.2-3B trên 6 GB thỉnh thoảng hết bộ nhớ dù tensor sống bằng Marlin (4086 so với 4085 MiB). Quá trình nạp để lại khoảng 900 MiB reserved mà không dùng được trong 177 segment, lỗ lớn nhất 126 MiB. Một lệnh <code>torch.cuda.empty_cache()</code> trước khi repack mỗi layer để lại 237 MiB trống, thay vì 37 hoặc không còn gì: 30 trên 30 lượt khởi động đều qua. Hãy so <code>reserved</code>, đừng chỉ so <code>allocated</code>.</p>
+
+<h2 id="benchmarks">Phép đo đã đánh lừa thế nào<a class="headerlink" href="#benchmarks" title="Permanent link">#</a></h2>
+<ol>
+<li><strong>Flush L2 bằng cách ghi</strong> để lại dirty line, việc ghi lại làm kernel sau chậm đi. Hãy flush bằng cách đọc.</li>
+<li><strong>Lần đo đầu sau warm-up</strong> có thể chậm 20 %. Bên nào luôn được đo trước thì luôn thua. Bỏ lần đó, xen kẽ thứ tự, chạy A/A.</li>
+<li><strong>Cache plan cũ</strong> che mất một cải thiện: một ô ghi 0,79x trong khi plan mới chạy 0,995x.</li>
+<li><strong>Vòng chọn cuối quá ít mẫu.</strong> Khi GPU nóng dần, planner chọn block 48 hàng cho một shape (0,77x thay vì 0,965x). Bốn vòng xen kẽ và lấy trung vị đã sửa được.</li>
+<li><strong>Số của hai phiên đo không so được.</strong> Riêng Marlin đã lệch 4 % ở 256 request.</li>
+<li><strong>Chênh lệch token/giây có thể do KV cache</strong>, không phải do kernel. Kiểm số token và preemption trước.</li>
+</ol>
+<h2 id="negative">Những gì không hiệu quả<a class="headerlink" href="#negative" title="Permanent link">#</a></h2>
+<ul>
+<li>Entropy coding cho weight INT4: lý thuyết bớt được tới 13 % byte, thực tế chậm hơn 3,6 đến 4,3 lần.</li>
+<li>3-bit cho layer gate và up: thêm 3 đến 8 % token/giây ở 1 đến 32 request, perplexity từ 12,61 lên 13,85.</li>
+<li>Block 96 hàng: bị spill và chậm hơn 1,5 lần.</li>
+<li>Bớt lệnh ở layer dài và hẹp: ít lệnh hơn nhưng không nhanh hơn.</li>
+</ul>
+<h2 id="different">Vậy khác biệt ở đâu?<a class="headerlink" href="#different" title="Permanent link">#</a></h2>
+<p>Tôi muốn có thứ gì đó tách dự án này khỏi Marlin, và đã kiểm ba ý tưởng trước khi làm. Humming của vLLM đã sinh kernel just-in-time cho nhiều định dạng. Hadamard rotation cho W4A8 đã được Humming, vLLM và llm-compressor hỗ trợ (tôi đọc từ code đã cài, chưa chạy so trực tiếp). Việc rotation có thể gây hại ở down projection khi có massive activation cũng đã được công bố (SignRot, arXiv 2611.16502). Vì vậy giá trị của dự án nằm ở một đường đi hoàn chỉnh từ compiler đến serving và những gì việc đo đạc dạy được, không phải một kỷ lục tốc độ.</p><p class="actions"><button type="button" class="pill copylink">Copy link</button><a href="https://github.com/Hieu475/Hieu475.github.io/blob/main/_source/quantforge-notes/content/vi/12-register-b-ceiling.md">Xem Markdown gốc</a></p><div class="pager"><a class="older" href="11-register-b-decode.html"><small>Bài cũ hơn</small>Giữ weight trong thanh ghi: decode ngang Marlin ở 1 đến 8 request, và một lỗi chỉ xuất hiện bên trong vLLM</a><span></span></div></article><section class="related"><h2>Bài liên quan</h2><div class="grid"><a class="card small" href="../posts/11-register-b-decode.html" data-tags="vllm kernels" data-search="giữ weight trong thanh ghi: decode ngang marlin ở 1 đến 8 request, và một lỗi chỉ xuất hiện bên trong vllm một kernel decode viết tay dequantise thẳng vào toán hạng tensor core, số đo trên rtx 4050 và rtx 3090, token rác do một buffer được cấp phát đúng lúc capture cuda graph, và cái giá phải trả bằng bộ nhớ. vllm kernels"><div class="thumb t-vllm"><b>1,0x</b><span>so với Marlin ở 1 đến 8 request, RTX 3090</span></div><div class="body"><h3>Giữ weight trong thanh ghi: decode ngang Marlin ở 1 đến 8 request, và một lỗi chỉ xuất hiện bên trong vLLM</h3><p class="meta"><time datetime="2026-12-07">07/12/2026</time><span class="dot">·</span>3 phút đọc</p><p class="excerpt">Một kernel decode viết tay dequantise thẳng vào toán hạng tensor core, số đo trên RTX 4050 và RTX 3090, token rác do một buffer được cấp phát đúng lúc capture CUDA graph, và cái giá phải trả bằng bộ nhớ.</p></div></a><a class="card small" href="../posts/08-w4a8-beats-marlin.html" data-tags="vllm kernels" data-search="nhanh hơn marlin chỉ khi dùng lõi int8: w4a16 không làm được gì, và w4a8 tốn những gì đường w4a16 giữ số học chính xác vẫn ở mức 0,8 đến 0,94 của marlin từ 32 request trở lên, dù thử mọi cách; kernel int4 cho weight và int8 cho activation với schedule đã đo vượt marlin từ khoảng 128 request đồng thời. các kết quả âm, và ba cái bẫy khi đo đã tốn nhiều ngày. vllm kernels"><div class="thumb t-vllm"><b>1,16x</b><span>so với Marlin ở 256 request khi dùng W4A8</span></div><div class="body"><h3>Nhanh hơn Marlin chỉ khi dùng lõi INT8: W4A16 không làm được gì, và W4A8 tốn những gì</h3><p class="meta"><time datetime="2026-11-23">23/11/2026</time><span class="dot">·</span>5 phút đọc</p><p class="excerpt">Đường W4A16 giữ số học chính xác vẫn ở mức 0,8 đến 0,94 của Marlin từ 32 request trở lên, dù thử mọi cách; kernel INT4 cho weight và INT8 cho activation với schedule đã đo vượt Marlin từ khoảng 128 request đồng thời. Các kết quả âm, và ba cái bẫy khi đo đã tốn nhiều ngày.</p></div></a><a class="card small" href="../posts/06-inside-vllm.html" data-tags="vllm kernels" data-search="quantforge bên trong vllm: một phép so sánh đầu-cuối công bằng, và 20 đến 30 phần trăm còn thiếu đi đâu một plugin lượng tử hóa của vllm chạy các kernel đã sinh trong một engine phục vụ thật, throughput so với marlin ở 1 đến 64 request đồng thời, và cách một chẩn đoán theo từng layer dẫn tới k-folding và các schedule mặc định theo shape (từ 70-80 phần trăm marlin lên 73-88 phần trăm). vllm kernels"><div class="thumb t-vllm"><b>0,81–0,95x</b><span>so với Marlin, throughput decode trong vLLM</span></div><div class="body"><h3>QuantForge bên trong vLLM: một phép so sánh đầu-cuối công bằng, và 20 đến 30 phần trăm còn thiếu đi đâu</h3><p class="meta"><time datetime="2026-11-20">20/11/2026</time><span class="dot">·</span>18 phút đọc</p><p class="excerpt">Một plugin lượng tử hóa của vLLM chạy các kernel đã sinh trong một engine phục vụ thật, throughput so với Marlin ở 1 đến 64 request đồng thời, và cách một chẩn đoán theo từng layer dẫn tới K-folding và các schedule mặc định theo shape (từ 70-80 phần trăm Marlin lên 73-88 phần trăm).</p></div></a></div></section>
+</main>
+<footer><div class="wrap">QuantForge là mã nguồn mở theo Apache License 2.0 với LLVM Exceptions. Số đo: một GPU RTX 4050 Laptop (sm_89, 6 GB) và một RTX 3090 (sm_86, 24 GB).</div></footer>
+<script src="../../assets/view.js"></script>
+</body>
+</html>
