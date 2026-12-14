@@ -21,6 +21,16 @@ A mixture-of-experts layer is many small GEMMs with the same shape and different
 
 Two passes (`ExpertBatchPass.cpp`, pipeline options `expert-problems` and `expert-roles`) turn the ordinary dense kernel into a grouped one: `grid.z` becomes the problem index; the kernel gets one extra argument, an `int32` array `meta` holding the expert of every problem; a negative entry is padding and the block returns at once; every weight, scale and zero-point argument advances by `meta[z]` slabs and the activation and output arguments by `z` row slabs. All shapes are static and nothing waits for the host. Around the two grouped GEMMs (gate/up with the SwiGLU epilogue, then down) three small CUDA kernels route, gather and combine; the vLLM plugin (`QuantForgeMoEMethod`) takes vLLM's own weight loader and router and replaces only the expert computation.
 
+```mermaid
+%% One MoE layer, with no host synchronisation
+flowchart TD
+    A["Rows and vLLM's router"] --> B["Route: sort rows by expert, pad to the row tile"]
+    B --> C["One launch, grid.z = problem<br/>meta[z] = expert, −1 = padding"]
+    C --> D["Grouped GEMM<br/>gate/up + SwiGLU"]
+    D --> E["Grouped GEMM<br/>down"]
+    E --> F["Gather and combine"]
+```
+
 ## What was measured, and a number that was wrong
 
 OLMoE-1B-7B (64 experts, top-8), the decode step against vLLM's Marlin MoE:

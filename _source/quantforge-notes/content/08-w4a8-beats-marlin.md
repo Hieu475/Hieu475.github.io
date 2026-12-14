@@ -38,6 +38,18 @@ The INT8 tensor cores do twice the work of the fp16 ones and the INT4 weights st
 * **A planner that measures.** The schedule rule had been tuned on layers with N <= 2048; at 64 x 4096 x 4096 it ran 115 us where another schedule runs 65 us. `int8_plan` times a handful of candidates per (rows, K, N) once, caches the winner, and the op only looks it up. A kernel pack carries the decisions.
 * **A native activation-quantisation kernel.** Quantising the activations per token was a `torch.compile`d pair of kernels plus two padding copies; one CUDA kernel does the amax, the scale, the rounding and the padding. It had to be bit-identical to the torch expression it replaced, and it was not at first: torch divides by a scalar as a multiplication by the float reciprocal, and rounds half to even.
 
+```mermaid
+%% The W4A8 path
+flowchart TD
+    A["fp16 activations"] --> B{"rows?"}
+    B -->|"≤ 64"| C["W4A16 kernels, same as before"]
+    B -->|"65+"| D["Activation quantisation kernel<br/>amax, scale, round, pad"]
+    D --> E["W4A8GemmDq<br/>INT4 → INT8 in shared memory, int32 accumulate"]
+    E --> F["Epilogue: one float scale per output channel"]
+    C --> G["Output"]
+    F --> G
+```
+
 {{chart:w4a8_vs_marlin}}
 
 | concurrent requests | 1 | 16 | 32 | 64 | 128 | 192 | 256 |

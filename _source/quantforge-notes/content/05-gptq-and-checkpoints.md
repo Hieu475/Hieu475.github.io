@@ -33,6 +33,16 @@ Fast kernels are only half of a quantisation story: the other half is how much q
 
 Calibration takes 49 seconds for Qwen2.5-0.5B and about 150 seconds for 1.5B on the 6 GB laptop GPU. Memory is bounded by one layer, its Hessians (the largest, `down_proj`, is `intermediate x intermediate` in f32) and the stored activations.
 
+```mermaid
+%% Sequential GPTQ, one layer at a time
+flowchart TD
+    A["Calibration: 128 windows of 512 tokens"] --> B["Accumulate the Hessian, token norm capped at 10× median<br/>H = 2XᵀX / n"]
+    B --> C["Quantise column by column, push the error onto later columns"]
+    C --> D["Scale and zero point per group of 128"]
+    D --> E["Run the quantised layer on the calibration set"]
+    E -->|"outputs feed the next layer"| B
+```
+
 {{chart:gptq_ppl}}
 
 | model | fp16 | RTN INT4 | GPTQ INT4 | share of the RTN loss recovered |

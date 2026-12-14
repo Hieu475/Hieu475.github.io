@@ -21,6 +21,16 @@ Một layer mixture-of-experts là nhiều GEMM nhỏ cùng shape, khác weight.
 
 Hai pass (`ExpertBatchPass.cpp`, tùy chọn pipeline `expert-problems` và `expert-roles`) biến kernel dense thông thường thành kernel theo nhóm: `grid.z` trở thành chỉ số bài toán; kernel nhận thêm một đối số, mảng `int32` `meta` giữ expert của từng bài toán; một phần tử âm là đệm và block thoát ngay; mọi đối số weight, scale và zero point dịch đi `meta[z]` slab, còn đối số activation và đầu ra dịch đi `z` slab hàng. Mọi shape đều tĩnh và không có gì chờ host. Quanh hai GEMM theo nhóm (gate/up với epilogue SwiGLU, rồi down) là ba kernel CUDA nhỏ lo định tuyến, gom và kết hợp; plugin vLLM (`QuantForgeMoEMethod`) dùng bộ nạp weight và router của chính vLLM và chỉ thay phần tính expert.
 
+```mermaid
+%% Một layer MoE, không đồng bộ với host
+flowchart TD
+    A["Các hàng và router của vLLM"] --> B["Route: sắp hàng theo expert, pad đến row tile"]
+    B --> C["Một lần launch, grid.z = problem<br/>meta[z] = expert, −1 = padding"]
+    C --> D["Grouped GEMM<br/>gate/up + SwiGLU"]
+    D --> E["Grouped GEMM<br/>down"]
+    E --> F["Gather và combine"]
+```
+
 ## Cái đã đo, và một con số sai
 
 OLMoE-1B-7B (64 expert, top-8), bước decode so với Marlin MoE của vLLM:

@@ -70,6 +70,27 @@ Four kernel schedules are used, chosen from the number of activation rows M:
 | 65 to 256 | 64- or 128-row tiles |
 | above 256 | *prefill*: 128 x 128 tiles, a 3-stage pipeline for large weights |
 
+```mermaid
+%% From the qf dialect to a PyTorch op
+flowchart TD
+    A["Tensor IR<br/>qf.unpack → qf.dequant → linalg.matmul"] --> B["Tensor level<br/>fuse-unpack-dequant, lower-dequant-to-arith"]
+    B --> C["Tiling and mapping<br/>tiling, forall-to-gpu, thread-distribute"]
+    C --> D["Memory hierarchy<br/>smem-promotion, fuse-producer-into-loads"]
+    D --> E["Instruction level<br/>vectorize, prefetch, fuse-epilogue"]
+    E --> F["PTX"]
+    F --> G["PyTorch custom op<br/>torch.ops.quantforge.w4a16_gemm"]
+```
+
+```mermaid
+%% Which schedule runs, by the number of activation rows M
+flowchart LR
+    A["GEMM call"] --> B{"M?"}
+    B -->|"1–16"| C["decode: 16-row tile, weights read once"]
+    B -->|"17–64"| D["skinny: 32- or 64-row tiles"]
+    B -->|"65–256"| E["64- or 128-row tiles"]
+    B -->|"257+"| F["prefill: 128 × 128 tiles, 3-stage pipeline"]
+```
+
 ## Results: kernels against Marlin
 
 All kernel numbers are **device time from the CUPTI trace**, best of many runs, with the weights read from DRAM: the L2 cache is flushed before every call by *reading* a 256 MB buffer (writing it leaves dirty lines that slow the next kernel by 20 to 50 percent), and the activations are touched again afterwards because in a real model the previous layer has just written them. Marlin is vLLM 0.25.1's `marlin_gemm` on the same INT4 values and scales. Group size 128.

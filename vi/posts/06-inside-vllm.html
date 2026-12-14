@@ -58,6 +58,19 @@
 <pre><code class="language-python">from vllm import LLM
 llm = LLM(&quot;Qwen/Qwen2.5-0.5B-Instruct-GPTQ-Int4&quot;, quantization=&quot;quantforge&quot;, dtype=&quot;float16&quot;)
 </code></pre>
+<figure class="viz"><div class="viz-title">Hình 1: vLLM plugin: một lần lúc load, sau đó mỗi lời gọi</div><pre class="mermaid">flowchart LR
+    subgraph load[&quot;Load&quot;]
+        direction TB
+        A[&quot;GPTQ checkpoint&quot;] --&gt; B[&quot;vLLM tạo và nạp các GPTQ tensor&quot;]
+        B --&gt; C[&quot;Convert một lần sang layout của QuantForge&quot;]
+    end
+    subgraph run[&quot;Mỗi forward pass&quot;]
+        direction TB
+        D[&quot;QuantForgeLinearMethod.apply&quot;] --&gt; E[&quot;torch.ops.quantforge.w4a16_gemm&quot;]
+        E --&gt; F[&quot;Kernel của row bucket&quot;]
+    end
+    load --&gt; run
+</pre></figure>
 <h2 id="cung-checkpoint-cung-engine-ket-qua">Cùng checkpoint, cùng engine: kết quả<a class="headerlink" href="#cung-checkpoint-cung-engine-ket-qua" title="Permanent link">#</a></h2>
 <p>Throughput là số token sinh ra mỗi giây cộng trên các request đồng thời (RTX 4050, tốt nhất trong 3 lần, hai lần chạy độc lập khớp nhau trong 1 đến 2 phần trăm):</p>
 <table>

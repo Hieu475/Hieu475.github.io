@@ -38,6 +38,18 @@ Lõi tensor INT8 làm gấp đôi việc của lõi fp16, và weight INT4 vẫn 
 * **Một planner biết đo.** Quy tắc schedule đã được chỉnh trên các layer có N <= 2048; ở 64 x 4096 x 4096 nó chạy 115 us trong khi schedule khác chạy 65 us. `int8_plan` đo một nhúm ứng viên cho mỗi (rows, K, N) đúng một lần, lưu cái thắng, và op chỉ tra cứu. Kernel pack mang theo các quyết định.
 * **Kernel lượng tử hóa activation bản địa.** Lượng tử hóa activation theo token từng là một cặp kernel qua `torch.compile` cộng hai lần copy đệm; giờ một kernel CUDA lo amax, scale, làm tròn và đệm. Nó phải giống từng bit với biểu thức torch mà nó thay, và lúc đầu thì không: torch chia cho một số vô hướng bằng cách nhân với nghịch đảo float, và làm tròn half-to-even.
 
+```mermaid
+%% Đường đi W4A8
+flowchart TD
+    A["Activation fp16"] --> B{"số hàng?"}
+    B -->|"≤ 64"| C["Kernel W4A16 như trước"]
+    B -->|"65+"| D["Kernel quantise activation<br/>amax, scale, round, pad"]
+    D --> E["W4A8GemmDq<br/>INT4 → INT8 trong shared memory, cộng dồn int32"]
+    E --> F["Epilogue: một float scale cho mỗi output channel"]
+    C --> G["Output"]
+    F --> G
+```
+
 {{chart:w4a8_vs_marlin}}
 
 | request đồng thời | 1 | 16 | 32 | 64 | 128 | 192 | 256 |

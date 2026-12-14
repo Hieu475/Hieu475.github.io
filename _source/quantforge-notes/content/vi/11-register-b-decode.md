@@ -21,6 +21,19 @@ stat_label: so với Marlin ở 1 đến 8 request, RTX 3090
 
 <p>Khác với phần còn lại của QuantForge, các kernel này không do compiler MLIR sinh ra.</p>
 
+```mermaid
+%% Kernel nào đọc bản weight nào
+flowchart TD
+    W["Weight INT4, layout thường"] -->|"xếp lại một lần, lúc load"| R["Bản thứ hai, theo thứ tự mảnh của mma"]
+    A{"số hàng?"}
+    A -->|"1–8"| K1["register-B: một lệnh mma, weight vào thẳng register"]
+    A -->|"9–64"| K2["register-B: chia K cho 4 warp"]
+    A -->|"65+"| K3["kernel W4A16 do compiler sinh"]
+    R --> K1
+    R --> K2
+    W --> K3
+```
+
 ## Kết quả trong vLLM {#results}
 
 <p>Token sinh ra mỗi giây, Qwen2.5-7B GPTQ trên một RTX 3090, ba vòng. Số Marlin ở 16 đến 64 request lấy từ một lần chạy trước của cùng script trên cùng máy.</p>

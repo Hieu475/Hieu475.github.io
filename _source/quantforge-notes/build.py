@@ -211,11 +211,16 @@ def parse(path):
     return meta, m.group(2)
 
 
+# a fenced mermaid block whose first line is "%% the title of the figure"
+MERMAID = re.compile(r'<pre><code class="language-mermaid">%% *([^\n]*)\n(.*?)</code></pre>', re.S)
+
+
 def render(body):
     md = markdown.Markdown(extensions=["tables", "fenced_code", "toc", "attr_list", "sane_lists"],
                            extension_configs={"toc": {"permalink": "#", "toc_depth": "2-3"}})
     out = md.convert(body)
     out = re.sub(r"<p>\{\{chart:(\w+)\}\}</p>", lambda mo: chart(mo.group(1)), out)
+    out = MERMAID.sub(lambda mo: _figure(html.unescape(mo.group(1)), f'<pre class="mermaid">{mo.group(2)}</pre>'), out)
     return out, md.toc
 
 

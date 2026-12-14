@@ -25,3 +25,8 @@ place only. Add a page or a section by editing `docs.json`. The docs are English
 ## Publishing
 
 `build.py --publish`, then commit and push `main`: GitHub Pages serves the repository root.
+
+## Diagrams
+
+A fenced `mermaid` block whose first line is `%% title` becomes a numbered figure. Mermaid is loaded from jsDelivr, only on pages
+with a diagram. Quote node labels, and do not start an edge label with `>` (it is read as a Markdown blockquote).

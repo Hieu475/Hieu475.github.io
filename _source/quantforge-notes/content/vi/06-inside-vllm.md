@@ -31,6 +31,22 @@ from vllm import LLM
 llm = LLM("Qwen/Qwen2.5-0.5B-Instruct-GPTQ-Int4", quantization="quantforge", dtype="float16")
 ```
 
+```mermaid
+%% vLLM plugin: một lần lúc load, sau đó mỗi lời gọi
+flowchart LR
+    subgraph load["Load"]
+        direction TB
+        A["GPTQ checkpoint"] --> B["vLLM tạo và nạp các GPTQ tensor"]
+        B --> C["Convert một lần sang layout của QuantForge"]
+    end
+    subgraph run["Mỗi forward pass"]
+        direction TB
+        D["QuantForgeLinearMethod.apply"] --> E["torch.ops.quantforge.w4a16_gemm"]
+        E --> F["Kernel của row bucket"]
+    end
+    load --> run
+```
+
 ## Cùng checkpoint, cùng engine: kết quả
 
 Throughput là số token sinh ra mỗi giây cộng trên các request đồng thời (RTX 4050, tốt nhất trong 3 lần, hai lần chạy độc lập khớp nhau trong 1 đến 2 phần trăm):

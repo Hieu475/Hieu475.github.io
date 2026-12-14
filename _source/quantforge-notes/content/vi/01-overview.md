@@ -70,6 +70,27 @@ Bốn schedule kernel được chọn theo số hàng activation M:
 | 65 đến 256 | tile 64 hoặc 128 hàng |
 | trên 256 | *prefill*: tile 128 x 128, pipeline 3 stage cho weight lớn |
 
+```mermaid
+%% Từ dialect qf đến PyTorch op
+flowchart TD
+    A["Tensor IR<br/>qf.unpack → qf.dequant → linalg.matmul"] --> B["Tensor level<br/>fuse-unpack-dequant, lower-dequant-to-arith"]
+    B --> C["Tiling và mapping<br/>tiling, forall-to-gpu, thread-distribute"]
+    C --> D["Memory hierarchy<br/>smem-promotion, fuse-producer-into-loads"]
+    D --> E["Instruction level<br/>vectorize, prefetch, fuse-epilogue"]
+    E --> F["PTX"]
+    F --> G["PyTorch custom op<br/>torch.ops.quantforge.w4a16_gemm"]
+```
+
+```mermaid
+%% Schedule được chọn theo số hàng activation M
+flowchart LR
+    A["Lời gọi GEMM"] --> B{"M?"}
+    B -->|"1–16"| C["decode: tile 16 hàng, weight đọc một lần"]
+    B -->|"17–64"| D["skinny: tile 32 hoặc 64 hàng"]
+    B -->|"65–256"| E["tile 64 hoặc 128 hàng"]
+    B -->|"257+"| F["prefill: tile 128 × 128, pipeline 3 stage"]
+```
+
 ## Kết quả: kernel so với Marlin
 
 Mọi số kernel là **thời gian device từ trace CUPTI**, tốt nhất của nhiều lần chạy, với weight đọc từ DRAM: L2 được flush trước mỗi lần gọi bằng cách *đọc* một buffer 256 MB (ghi vào nó để lại các dòng cache dirty làm kernel kế tiếp chậm 20 đến 50 phần trăm), và activation được chạm lại sau đó vì trong model thật layer trước vừa ghi chúng. Marlin là `marlin_gemm` của vLLM 0.25.1 trên cùng giá trị INT4 và scale. Group size 128.

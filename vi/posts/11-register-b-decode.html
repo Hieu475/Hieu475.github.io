@@ -45,6 +45,16 @@
 
 <p>Khác với phần còn lại của QuantForge, các kernel này không do compiler MLIR sinh ra.</p>
 
+<figure class="viz"><div class="viz-title">Hình 1: Kernel nào đọc bản weight nào</div><pre class="mermaid">flowchart TD
+    W[&quot;Weight INT4, layout thường&quot;] --&gt;|&quot;xếp lại một lần, lúc load&quot;| R[&quot;Bản thứ hai, theo thứ tự mảnh của mma&quot;]
+    A{&quot;số hàng?&quot;}
+    A --&gt;|&quot;1–8&quot;| K1[&quot;register-B: một lệnh mma, weight vào thẳng register&quot;]
+    A --&gt;|&quot;9–64&quot;| K2[&quot;register-B: chia K cho 4 warp&quot;]
+    A --&gt;|&quot;65+&quot;| K3[&quot;kernel W4A16 do compiler sinh&quot;]
+    R --&gt; K1
+    R --&gt; K2
+    W --&gt; K3
+</pre></figure>
 <h2 id="results">Kết quả trong vLLM<a class="headerlink" href="#results" title="Permanent link">#</a></h2>
 <p>Token sinh ra mỗi giây, Qwen2.5-7B GPTQ trên một RTX 3090, ba vòng. Số Marlin ở 16 đến 64 request lấy từ một lần chạy trước của cùng script trên cùng máy.</p>
 

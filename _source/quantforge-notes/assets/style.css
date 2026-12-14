@@ -326,6 +326,10 @@ figure.viz figcaption { margin: 6px 4px 0; }
 details.tv { margin: 8px 4px 0; font-size: 0.85rem; color: var(--text-2); }
 details.tv summary { cursor: pointer; }
 
+/* mermaid diagrams; without the script the source stays readable */
+figure.viz pre.mermaid { margin: 0; padding: 8px 0; border: 0; background: none; text-align: center; font-size: 0.8rem; }
+figure.viz pre.mermaid[data-processed] svg { max-width: 100%; max-height: 640px; height: auto; }
+
 /* about: headline results */
 .stats { list-style: none; padding: 0; margin: 22px 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .stats li { background: var(--surface-2); border-radius: 12px; padding: 14px 16px; font-size: 0.91rem; line-height: 1.55; color: var(--text-2); }

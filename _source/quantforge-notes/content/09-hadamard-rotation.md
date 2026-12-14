@@ -21,6 +21,19 @@ INT8 per-token activation quantisation is the price of the faster [W4A8 path](08
 
 A full rotation of a 4096-wide layer is a 4096 x 4096 product. A **block-diagonal Walsh-Hadamard matrix**, one 128 x 128 block per group of 128 inputs, is a butterfly: 7 stages of adds and subtracts per block, no multiplications. `WB` is computed once when the weights are quantised (at load, or inside GPTQ with the Hessian rotated to `B^T H B`). On the activation side one warp transforms a block with shuffles, and above 64 rows the transform is *inside the INT8 quantisation kernel*: the rotated row waits in shared memory for its scale, so the cost is no extra pass over the activations (the fused kernel is bit-identical to rotating and then quantising, which is tested). Measured cost: 2 to 4 % of the decode step at 1 to 64 requests, 1 to 2 % above.
 
+```mermaid
+%% The rotation is applied to both operands
+flowchart LR
+    subgraph once["Once, at quantisation"]
+        W["W"] --> WB["W B"] --> Q4["INT4 weights"]
+    end
+    subgraph each["Every call"]
+        X["x"] --> XB["x B<br/>Hadamard 128 × 128"] --> Q8["INT8 activations"]
+    end
+    Q4 --> G["GEMM<br/>(xB)(WB)ᵀ = xWᵀ"]
+    Q8 --> G
+```
+
 ## What it buys
 
 Wikitext-2 perplexity through vLLM (the kernels that really run; online round-to-nearest weights, INT8 activations):

@@ -21,6 +21,19 @@ Lượng tử hóa activation INT8 theo token là cái giá của [đường W4A
 
 Quay đầy đủ một layer rộng 4096 là một phép nhân 4096 x 4096. Một **ma trận Walsh-Hadamard chéo khối**, mỗi khối 128 x 128 cho mỗi nhóm 128 đầu vào, là một butterfly: 7 tầng cộng và trừ cho mỗi khối, không có phép nhân. `WB` được tính một lần khi lượng tử hóa weight (lúc nạp, hoặc trong GPTQ với Hessian được quay thành `B^T H B`). Ở phía activation, một warp biến đổi một khối bằng shuffle, và trên 64 hàng phép biến đổi nằm *ngay trong kernel lượng tử hóa INT8*: hàng đã quay chờ trong shared memory để lấy scale, nên không tốn thêm một lượt đọc activation (kernel gộp giống từng bit với việc quay rồi mới lượng tử hóa, và có test). Chi phí đo được: 2 đến 4 % của một bước decode ở 1 đến 64 request, 1 đến 2 % ở trên đó.
 
+```mermaid
+%% Phép quay áp lên cả hai toán hạng
+flowchart LR
+    subgraph once["Một lần, lúc quantise"]
+        W["W"] --> WB["W B"] --> Q4["Weight INT4"]
+    end
+    subgraph each["Mỗi lời gọi"]
+        X["x"] --> XB["x B<br/>Hadamard 128 × 128"] --> Q8["Activation INT8"]
+    end
+    Q4 --> G["GEMM<br/>(xB)(WB)ᵀ = xWᵀ"]
+    Q8 --> G
+```
+
 ## Nó mang lại gì
 
 Perplexity Wikitext-2 qua vLLM (kernel thật sự chạy; weight round-to-nearest online, activation INT8):

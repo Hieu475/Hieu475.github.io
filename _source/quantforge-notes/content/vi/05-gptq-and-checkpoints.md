@@ -33,6 +33,16 @@ Kernel nhanh chỉ là một nửa câu chuyện lượng tử hóa: nửa kia l
 
 Hiệu chỉnh mất 49 giây cho Qwen2.5-0.5B và khoảng 150 giây cho 1.5B trên GPU laptop 6 GB. Bộ nhớ bị chặn bởi một layer, các Hessian của nó (lớn nhất, `down_proj`, là `intermediate x intermediate` ở f32) và các activation đã lưu.
 
+```mermaid
+%% GPTQ tuần tự, từng layer một
+flowchart TD
+    A["Calibration: 128 window, mỗi window 512 token"] --> B["Cộng dồn Hessian, cap token norm ở 10× median<br/>H = 2XᵀX / n"]
+    B --> C["Quantise từng cột, đẩy sai số sang các cột sau"]
+    C --> D["Scale và zero point cho mỗi group 128"]
+    D --> E["Chạy layer đã quantise trên calibration set"]
+    E -->|"output làm input cho layer sau"| B
+```
+
 {{chart:gptq_ppl}}
 
 | model | fp16 | RTN INT4 | GPTQ INT4 | phần mất mát của RTN được lấy lại |

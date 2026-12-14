@@ -26,6 +26,7 @@
             const next = (root.dataset.theme || system) === "dark" ? "light" : "dark";
             root.dataset.theme = next;
             save("qf-theme", next);
+            document.dispatchEvent(new Event("themechange"));
         });
     }
 
@@ -121,4 +122,29 @@
         });
         pre.appendChild(button);
     });
+
+    const diagrams = document.querySelectorAll("pre.mermaid");
+    if (diagrams.length) {
+        const sources = Array.from(diagrams, function (el) {
+            return el.textContent;
+        });
+        const media = window.matchMedia("(prefers-color-scheme: dark)");
+        const draw = function () {
+            const dark = (root.dataset.theme || (media.matches ? "dark" : "light")) === "dark";
+            diagrams.forEach(function (el, i) {
+                el.removeAttribute("data-processed");
+                el.textContent = sources[i];
+            });
+            window.mermaid.initialize({ startOnLoad: false, theme: dark ? "dark" : "neutral" });
+            window.mermaid.run({ nodes: diagrams });
+        };
+        const script = document.createElement("script");
+        script.src = "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js";
+        script.addEventListener("load", function () {
+            draw();
+            document.addEventListener("themechange", draw);
+            media.addEventListener("change", draw);
+        });
+        document.head.appendChild(script);
+    }
 })();
